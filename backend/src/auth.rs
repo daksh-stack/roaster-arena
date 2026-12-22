@@ -72,7 +72,6 @@ fn cookie(
 
 pub struct SessionUser {
     pub user: User,
-    pub csrf_hash: String,
     pub token_hash: String,
 }
 
@@ -80,24 +79,19 @@ pub struct SessionUser {
 pub async fn current_user(state: &AppState, headers: &HeaderMap) -> Option<SessionUser> {
     let token = cookie_value(headers, SESSION_COOKIE)?;
     let token_hash = hash_token(&state.config.session_secret, &token);
-    let row: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT user_id, csrf_hash FROM sessions WHERE token_hash = $1 AND expires_at > now()",
-    )
-    .bind(&token_hash)
-    .fetch_optional(&state.pool)
-    .await
-    .ok()?;
-    let (user_id, csrf_hash) = row?;
+    let row: Option<(Uuid,)> =
+        sqlx::query_as("SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > now()")
+            .bind(&token_hash)
+            .fetch_optional(&state.pool)
+            .await
+            .ok()?;
+    let (user_id,) = row?;
     let user = sqlx::query_as::<_, User>(&format!("{USER_SELECT} WHERE u.id = $1"))
         .bind(user_id)
         .fetch_optional(&state.pool)
         .await
         .ok()??;
-    Some(SessionUser {
-        user,
-        csrf_hash,
-        token_hash,
-    })
+    Some(SessionUser { user, token_hash })
 }
 
 pub async fn require_user(state: &AppState, headers: &HeaderMap) -> ApiResult<SessionUser> {
@@ -106,14 +100,26 @@ pub async fn require_user(state: &AppState, headers: &HeaderMap) -> ApiResult<Se
         .ok_or_else(ApiError::unauthenticated)
 }
 
-/// CSRF: header must match the session's CSRF token (double-submit pair).
+/// CSRF token for a session, derived server-side from the stored session
+/// token hash: HMAC(secret, "csrf:" + token_hash). Step 4 change: the
+/// readable csrf cookie cannot be read by frontend JS when frontend and
+/// backend are cross-site (Cloudflare Pages + Render), so GET /auth/me
+/// returns this token in JSON (strict-CORS origin only) and the frontend
+/// keeps it in memory. The cookie is still set for same-site debugging.
+/// An attacker needs SESSION_SECRET to forge it; a DB leak alone is not
+/// enough, and the token dies with the session.
+pub fn csrf_token_for(state: &AppState, token_hash: &str) -> String {
+    hash_token(&state.config.session_secret, &format!("csrf:{token_hash}"))
+}
+
+/// CSRF: header must match the session's derived CSRF token.
 pub fn check_csrf(state: &AppState, session: &SessionUser, headers: &HeaderMap) -> ApiResult<()> {
     let provided = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())
         .ok_or_else(|| ApiError::forbidden("Missing CSRF token. Reload and try again."))?;
-    let provided_hash = hash_token(&state.config.session_secret, provided);
-    if constant_time_eq(&provided_hash, &session.csrf_hash) {
+    let expected = csrf_token_for(state, &session.token_hash);
+    if constant_time_eq(provided, &expected) {
         Ok(())
     } else {
         Err(ApiError::forbidden(
@@ -124,7 +130,8 @@ pub fn check_csrf(state: &AppState, session: &SessionUser, headers: &HeaderMap) 
 
 async fn create_session(state: &AppState, user_id: Uuid) -> ApiResult<Vec<String>> {
     let token = random_token();
-    let csrf = random_token();
+    let token_hash = hash_token(&state.config.session_secret, &token);
+    let csrf = csrf_token_for(state, &token_hash);
     let _ = sqlx::query("DELETE FROM sessions WHERE expires_at <= now()")
         .execute(&state.pool)
         .await;
@@ -133,7 +140,7 @@ async fn create_session(state: &AppState, user_id: Uuid) -> ApiResult<Vec<String
          VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)",
     )
     .bind(user_id)
-    .bind(hash_token(&state.config.session_secret, &token))
+    .bind(&token_hash)
     .bind(hash_token(&state.config.session_secret, &csrf))
     .bind(SESSION_DAYS.to_string())
     .execute(&state.pool)
@@ -461,9 +468,17 @@ pub async fn oauth_callback(
     Ok(resp)
 }
 
-pub async fn me(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<User>> {
+/// GET /auth/me -> User + csrf_token (Step 4, see csrf_token_for).
+/// The token is for the x-csrf-token header on mutations; frontend keeps
+/// it in memory only, never localStorage.
+pub async fn me(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<serde_json::Value>> {
     let session = require_user(&state, &headers).await?;
-    Ok(Json(session.user))
+    let mut body = serde_json::to_value(&session.user).map_err(|_| ApiError::internal())?;
+    body["csrf_token"] = serde_json::json!(csrf_token_for(&state, &session.token_hash));
+    Ok(Json(body))
 }
 
 pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {

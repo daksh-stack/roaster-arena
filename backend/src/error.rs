@@ -57,13 +57,6 @@ impl ApiError {
             "Something broke in the arena. Try again.",
         )
     }
-    pub fn not_implemented(what: &str) -> Self {
-        Self::new(
-            StatusCode::NOT_IMPLEMENTED,
-            "not_implemented",
-            format!("{what} lands in Step 4 (Backend B)."),
-        )
-    }
 }
 
 impl IntoResponse for ApiError {

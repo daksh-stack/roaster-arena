@@ -12,79 +12,69 @@ you may submit), and comeback-arc updates when founders fix things.
 
 Full spec: [`docs/PRD.md`](docs/PRD.md) · API: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
 
-## Status: Step 3 of 5 (Backend A)
+## Status: Step 4 of 5 (Backend B + frontend wiring + deploy prep)
 
-Done in Step 1: design system, Arena feed (Boss of the Day + New / Hottest /
-Needs Attacks), Startup page, API contract (`docs/API_CONTRACT.md`) mirrored
-by `frontend/src/types.ts`.
+Steps 1–3 done (design system/feed/startup page; submit/login/profile/
+share card; Rust backend with auth + core APIs + Docker files).
 
-Done in Step 2:
+Done in Step 4:
 
-- **Submit** (`#/submit`): URL, name, one-line pitch, screenshot URL, roast
-  level — client validation mirroring the contract limits (inline errors,
-  character counters), live preview card, and the give-to-get gate UI
-  (locked 1/2, unlocked, and admin-waived states via a clearly-labelled mock
-  user switcher). Mock success state only — nothing is saved.
-- **Login** (`#/login`): Google/GitHub OAuth buttons disabled and labelled
-  "Step 3" (no fake sign-in); explains visitors read free, login is only to
-  post/vote.
-- **Profile** (`#/profile`, `#/profile/<handle>`): sample sensei/challenger
-  profile — original SVG avatar, attacks given, startups submitted,
-  Funny/Useful totals received, give-to-get progress. Every number derived
-  from the sample data.
-- **Share card**: "Share" on any attack opens a manga-style card (burn /
-  problem / power-up, startup, HP, sensei, branding, link) with copy-link,
-  copy-text and SVG download. PNG export is backlog.
-- **Mobile**: nav wraps to full-width tap targets (≥44px), tabs scroll
-  horizontally, forms single-column, share card fits 360px. Step 1 leftovers
-  fixed: Boss deduped out of the feed grid; hot-pink badge/button darkened
-  to `#c4005a` (white text 3.5:1 → 6.0:1, WCAG AA).
+- **Voting**: `POST /attacks/{id}/vote` — Funny/Useful separate, one each
+  per user per attack, idempotent toggle, own-attack vote 403, HP derived
+  (crossing 3 Useful drops HP by 5, verified end-to-end).
+- **Comeback arc**: `POST /startups/{id}/updates`, owner only.
+- **Moderation**: `POST /reports` (target existence/visibility validated,
+  duplicate open report 409, self-report 403), admin endpoints — reports
+  queue + resolve, hide/**unhide** startup & attack, Boss of the Day
+  (single-Boss transaction; hiding the Boss clears it), give-to-get
+  waiver, `GET /admin/startups`, and an `admin_audit_log` table +
+  `GET /admin/audit-log`. Hidden content is excluded from feed, detail
+  (404), counts, HP and profiles for non-admins.
+- **Profile API**: `GET /users/{handle}` (user, visible startups/attacks,
+  stats) — added to the contract in Step 4, flagged there.
+- **Frontend wired to the real API** (`frontend/src/api.ts`): feed tabs +
+  load-more pagination, Boss panel, startup detail, optimistic voting
+  with rollback, attack composer, submit with give-to-get state from
+  `/auth/me`, comeback composer, report picker, real profile, share card
+  from real data, admin screen (`#/admin`, admin-only, honest 403 state),
+  loading / "waking the arena" / error-with-retry / empty states.
+  **Mock data and the mock user switcher are deleted — no mock mode.**
+  Login buttons go to real OAuth; `?auth_error=1` is surfaced on the
+  login page. CSRF token comes from `/auth/me` JSON into memory (cross-
+  site JS cannot read the backend cookie).
+- **Deploy prep (not deployed)**: `render.yaml` (Render free Docker
+  service, health check, env list), Cloudflare Pages config
+  (`frontend/wrangler.toml`, `frontend/public/_headers`), and
+  **[`docs/DEPLOY.md`](docs/DEPLOY.md)** — click-by-click for Neon →
+  Render → Pages → OAuth apps → first admin → smoke checklist.
+  **Live deploy is blocked on Daksh's accounts/credentials** (Neon,
+  Render, Cloudflare, Google/GitHub OAuth apps) — see DEPLOY.md.
+  Free-tier limits must be re-confirmed at deploy time.
 
-Routes (hash routing, no router lib): `#/` Arena · `#/startup/<id>` ·
-`#/submit` · `#/login` · `#/profile` · `#/profile/<handle>`.
-
-Done in Step 3 (backend, not yet wired to the frontend):
-
-- **Rust + Axum + SQLx + PostgreSQL** in `backend/`: migrations for users,
-  sessions, startups, attacks, votes, updates, reports (all tables now;
-  vote uniqueness, single-Boss index, contract length checks in the DB).
-- **Auth**: Google + GitHub OAuth authorization-code flow (state check,
-  Google PKCE), DB-backed sessions (only HMAC hashes stored), httpOnly
-  session cookie + CSRF double-submit header on every mutation, logout,
-  `GET /auth/me`. Unconfigured provider → honest `503 oauth_not_configured`,
-  never a fake login.
-- **Core APIs** per `docs/API_CONTRACT.md`: `GET /startups` (new / hottest /
-  needs_attacks, cursor pagination), `POST /startups` (give-to-get enforced
-  server-side — the contract requires it on this endpoint), `GET
-  /startups/{id}` (attacks + updates, HP derived from useful votes),
-  `POST /startups/{id}/attacks`, `GET /health`. Basic per-user rate limits
-  (attacks 10/h, submissions 3/day, in-memory/single-instance).
-- **Step 4 endpoints** (vote, updates, reports, admin) return honest
-  `501 not_implemented` — present in the contract, not half-faked.
-- **Docker**: `docker-compose.yml` runs frontend + backend + Postgres with
-  healthchecks; optional SAMPLE seed behind a compose profile (dev only).
-
-**Mock vs real — read this:** the *frontend* is still sample data (banner in
-the app, mock user switcher, nothing saved) until Step 4 wires it to the API.
-The *backend* is real code against real Postgres, verified locally against
-PostgreSQL 16 (migrations, seed, feed sorts, HP=95 derivation, 401/403/422/
-give-to-get/own-attack flows, OAuth redirect shapes with dummy creds).
-**Docker itself was not available in the build VM, so `docker compose up`
-has NOT been run yet** — compose/Dockerfiles are written and YAML-checked
-only. Real OAuth login is unverified until Daksh provides Google/GitHub
-OAuth app credentials (setup below).
+**Verified in Step 4**: `cargo build/test/clippy/fmt` clean (6 unit
+tests); backend run against real local **PostgreSQL 16** with SAMPLE seed
+plus admin/voter fixtures — **55/55 curl checks passed** (vote
+toggle/idempotent/own-vote/CSRF, HP 95→90 at 3rd Useful and back,
+owner-only updates, report create/duplicate/self/ghost, admin
+hide/unhide/boss/waive/resolve + non-admin 403 + unauth 401, hidden
+excluded + HP recompute, profile, give-to-get + waiver submit, CORS,
+logout). Frontend `npm run build` clean; preview serves HTTP 200 with
+the API base baked in and zero sample-data strings in the bundle.
+**Not verified**: visual/browser rendering and true end-to-end UI flows
+(no browser in the build VM — Step 5), `docker compose up` (still no
+Docker in VM), real OAuth login and live deploy (need Daksh's accounts).
 
 Roadmap (one step at a time, Research Supervisor review gates each step):
 
 1. **Frontend A** — design system, Arena feed, Startup page, mock data, API contract. ✅
 2. **Frontend B** — Submit flow, login screens, profile, share card, mobile view. ✅
-3. **Backend A** — Rust + Axum + SQLx + PostgreSQL, migrations, auth, startup/attack APIs, Docker. ← *you are here*
-4. Backend B — voting, HP, give-to-get UI wiring, moderation, connect frontend, deploy (free tiers).
+3. **Backend A** — Rust + Axum + SQLx + PostgreSQL, migrations, auth, startup/attack APIs, Docker. ✅
+4. **Backend B** — voting, HP, give-to-get, moderation, connect frontend, deploy prep. ← *you are here* (live deploy pending Daksh's accounts)
 5. Testing — unit, API, end-to-end, security checks, bug fixes.
 
 Supervisor reviews live in `docs/STEP*_REVIEW.md`; unapproved ideas in `BACKLOG.md`.
 
-## Run it (Step 3)
+## Run it (Step 4)
 
 ### Full stack with Docker (recommended)
 
@@ -110,14 +100,28 @@ cargo run                   # migrations run automatically at boot
 cargo test                  # unit tests (validation / HP / handles)
 ```
 
-### Frontend only (mock UI, as in Step 2)
+### Frontend (real API — backend must be running)
 
 ```bash
 cd frontend
+cp .env.example .env        # VITE_API_BASE_URL=http://localhost:8080
 npm install
 npm run dev                 # http://localhost:5173
 npm run build               # tsc + vite build
 ```
+
+There is no mock mode anymore: with the backend down the UI shows honest
+loading/error states (including the "waking the arena" cold-start note).
+For local data, run the SAMPLE seed (dev only, never production):
+`psql "$DATABASE_URL" -f backend/seed/dev_seed.sql` or the compose seed
+profile. Seeded users have no login — real login needs OAuth apps (below);
+admin is granted by SQL after first login.
+
+### Deploy (free tiers, prep done)
+
+See [`docs/DEPLOY.md`](docs/DEPLOY.md): Neon → Render (`render.yaml`) →
+Cloudflare Pages → OAuth apps → first-admin SQL → smoke checklist.
+Not deployed yet; needs Daksh's accounts.
 
 ### Environment variables
 
@@ -133,6 +137,7 @@ npm run build               # tsc + vite build
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | pair | Unset → Google login 503 |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | pair | Unset → GitHub login 503 |
 | `RUN_MIGRATIONS` | no | Default true; set `false` to skip boot migrations |
+| `VITE_API_BASE_URL` | frontend build | Backend base URL baked into the frontend build |
 
 ### OAuth app setup (Daksh, before real login works)
 
@@ -157,23 +162,26 @@ roastarena/
 ├── BACKLOG.md                 # supervisor ideas — unapproved, not built
 ├── .env.example               # variable names only, no secrets
 ├── docker-compose.yml         # frontend + backend + Postgres (+ seed profile)
+├── render.yaml                # Render blueprint for the backend (free tier)
 ├── docs/
 │   ├── PRD.md                 # Daksh's PRD v1 (22 Dec 2026)
 │   ├── API_CONTRACT.md        # full API contract (written in Step 1)
 │   ├── STEP1_REVIEW.md        # Research Supervisor review of Step 1
 │   ├── STEP2_REVIEW.md        # Research Supervisor review of Step 2
-│   └── STEP3_REVIEW.md        # Research Supervisor review of Step 3
+│   ├── STEP3_REVIEW.md        # Research Supervisor review of Step 3
+│   ├── STEP4_REVIEW.md        # Research Supervisor review of Step 4
+│   └── DEPLOY.md              # free-tier deploy click-by-click (not yet deployed)
 ├── backend/                   # Rust + Axum + SQLx
 │   ├── Cargo.toml
 │   ├── Dockerfile             # multi-stage, non-root
 │   ├── .env.example
-│   ├── migrations/            # SQLx migrations (run at boot)
+│   ├── migrations/            # SQLx migrations (run at boot; incl. admin audit log)
 │   ├── seed/dev_seed.sql      # SAMPLE dev data, manual/profile only
 │   └── src/
 │       ├── main.rs            # router, CORS, security headers
 │       ├── config.rs          # env config, fail-fast
-│       ├── auth.rs            # OAuth, sessions, CSRF
-│       ├── routes.rs          # feed/startups/attacks, rate limits
+│       ├── auth.rs            # OAuth, sessions, CSRF (token via /auth/me)
+│       ├── routes.rs          # feed/startups/attacks/votes/reports/admin, rate limits
 │       ├── models.rs          # contract response shapes + SQL
 │       ├── validation.rs      # contract limits + unit tests
 │       └── error.rs           # contract error envelope
@@ -182,25 +190,28 @@ roastarena/
     ├── package.json
     ├── tsconfig.json
     ├── vite.config.ts
+    ├── wrangler.toml          # Cloudflare Pages build output pin
+    ├── public/_headers        # Pages security headers
     ├── .env.example
     └── src/
         ├── main.tsx
-        ├── App.tsx            # layout, hash routing, mock-user state
+        ├── api.ts             # real API client (typed errors, CSRF in memory)
+        ├── App.tsx            # layout, hash routing, real auth state
         ├── types.ts           # API types — mirror of docs/API_CONTRACT.md
         ├── validation.ts      # client validation mirroring contract limits
         ├── styles.css         # design system
-        ├── data/
-        │   └── mock.ts        # SAMPLE data only (fictional, example.com)
         └── components/
-            ├── ArenaFeed.tsx  # hero, Boss of the Day, tabs, feed grid
-            ├── StartupPage.tsx# startup detail, attacks, comeback arc, share
-            ├── SubmitPage.tsx # submit form, give-to-get gate, live preview
-            ├── LoginPage.tsx  # OAuth screen (mock, Step 3 wires it)
-            ├── ProfilePage.tsx# sensei/challenger profile (derived stats)
+            ├── ArenaFeed.tsx  # hero, Boss, tabs + load-more (real API)
+            ├── StartupPage.tsx# detail, voting, composers, reports, share
+            ├── SubmitPage.tsx # real submit + give-to-get gate + preview
+            ├── LoginPage.tsx  # real OAuth login screen
+            ├── ProfilePage.tsx# real profile from GET /users/{handle}
+            ├── AdminPage.tsx  # moderation: reports, hide, Boss, waiver, audit
+            ├── ReportButton.tsx # report reason picker
+            ├── States.tsx     # loading/waking/error/empty states
             ├── ShareCard.tsx  # manga share card modal + SVG download
-            ├── MockUserSwitcher.tsx # labelled preview-state switcher
-            ├── Avatar.tsx     # original SVG avatar
-            ├── StartupCard.tsx
+            ├── Avatar.tsx     # OAuth avatar or original SVG initial
+            ├── StartupCard.tsx# card + screenshot image w/ fallback
             ├── HpBar.tsx
             └── CatSensei.tsx  # original mascot, inline SVG
 
@@ -208,6 +219,6 @@ roastarena/
 
 React + TypeScript + Vite · Rust + Axum + SQLx · PostgreSQL · Docker /
 docker compose · free tiers only (Cloudflare Pages, Render, Neon — limits to
-be re-confirmed before deploying in Step 4).
+be re-confirmed at deploy time; see docs/DEPLOY.md).
 
 Arena rule, everywhere: **roast the product, not the person.**

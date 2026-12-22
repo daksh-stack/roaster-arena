@@ -217,8 +217,8 @@ a:hover { color: var(--yellow); }
 .btn-primary { background: #c4005a; color: #fff; }
 .btn-primary:hover { color: #fff; background: #a3004c; }
 .btn-ghost { background: transparent; color: var(--muted); border-style: dashed; box-shadow: none; cursor: not-allowed; }
-.mock-note { color: var(--muted); font-size: 0.85rem; font-weight: 700; }
-.boss .mock-note, .card .mock-note { color: #6b6494; }
+.fine-note { color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+.boss .fine-note, .card .fine-note { color: #6b6494; }
 
 /* ---------- Startup page ---------- */
 .back-link { font-weight: 900; text-decoration: none; }
@@ -271,7 +271,7 @@ a:hover { color: var(--yellow); }
 }
 .vote-funny.vote-on { background: var(--yellow); }
 .vote-useful.vote-on { background: var(--cyan); }
-.attack .mock-note { color: #6b6494; }
+.attack .fine-note { color: #6b6494; }
 
 .empty {
   border: 3px dashed rgba(185, 179, 230, 0.6); border-radius: var(--radius);
@@ -351,7 +351,7 @@ a:hover { color: var(--yellow); }
   background: repeating-linear-gradient(-45deg, var(--cyan) 0 12px, #00b8d4 12px 24px);
   transition: width 400ms ease;
 }
-.mock-callout {
+.callout {
   border: 3px dashed var(--yellow); border-radius: var(--radius);
   background: rgba(20, 16, 46, 0.6); padding: 0.9rem 1.1rem; margin-bottom: 1.2rem;
 }
@@ -365,7 +365,7 @@ a:hover { color: var(--yellow); }
   border: var(--outline); border-radius: var(--radius); box-shadow: var(--shadow);
   padding: 1.3rem;
 }
-.form .mock-note { color: #6b6494; }
+.form .fine-note { color: #6b6494; }
 .form-field { margin-bottom: 1.15rem; }
 .form-field > label, .roast-fieldset legend {
   font-weight: 900; display: flex; justify-content: space-between; gap: 1rem;
@@ -426,7 +426,7 @@ a:hover { color: var(--yellow); }
   background: #fff; font-weight: 900; flex: none;
 }
 .login-perks { list-style: none; padding: 0; margin: 1.2rem auto; max-width: 30rem; display: grid; gap: 0.45rem; font-weight: 700; }
-.login-card .mock-note { text-align: center; }
+.login-card .fine-note { text-align: center; }
 
 /* ---------- Profile ---------- */
 .profile-head {
@@ -521,3 +521,60 @@ a:hover { color: var(--yellow); }
 
 .oauth-mark-text { font-size: 0.72rem; }
 .site-nav a { overflow-wrap: anywhere; text-align: center; }
+
+/* ---------- Step 4: real API states, composer, report, admin ---------- */
+.fine-note { color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+.attack .fine-note, .form .fine-note, .card .fine-note, .boss .fine-note { color: #6b6494; }
+.callout {
+  border: 3px dashed var(--yellow); border-radius: var(--radius);
+  background: rgba(20, 16, 46, 0.6); padding: 0.9rem 1.1rem; margin-bottom: 1.2rem;
+  font-weight: 700;
+}
+.state-panel {
+  background: var(--indigo-800); border: var(--outline); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 1.6rem 1.2rem; margin: 1.2rem 0;
+  text-align: center; display: grid; justify-items: center; gap: 0.5rem;
+}
+.state-title { font-family: var(--font-head); font-size: 1.9rem; margin: 0; letter-spacing: 0.02em; }
+.state-panel .feed-hint { max-width: 34rem; }
+.state-error { border-color: #c4005a; }
+.load-more { text-align: center; margin: 1.4rem 0 0.4rem; }
+.nav-button {
+  font: inherit; font-weight: 900; cursor: pointer;
+  background: var(--paper); color: var(--ink);
+  border: var(--outline); border-radius: 999px; padding: 0.35rem 0.9rem;
+  min-height: 44px;
+}
+.nav-button:hover { background: var(--yellow); }
+.shot-img { width: 100%; height: 150px; object-fit: cover; display: block; background: #1d1747; }
+.startup-hero .shot-img { height: 100%; min-height: 180px; }
+.avatar-img { border: var(--outline); border-radius: 12px; object-fit: cover; background: var(--paper); }
+.composer { margin-top: 1.4rem; }
+.composer-title {
+  font-family: var(--font-head); font-weight: 400; letter-spacing: 0.03em;
+  font-size: 1.8rem; margin: 0 0 0.4rem;
+}
+.composer .field-hint { margin-bottom: 1rem; }
+.badge-hidden { background: #14102e; color: #fff; }
+.vote-report { background: #fff; }
+.vote:disabled { opacity: 0.6; cursor: not-allowed; }
+.report-form {
+  display: grid; gap: 0.45rem; width: 100%;
+  background: #fff0f6; border: 2px solid #c4005a; border-radius: 10px; padding: 0.8rem;
+}
+.report-form label { font-weight: 900; color: var(--ink); }
+.report-form select, .report-form textarea {
+  font: inherit; width: 100%; min-height: 44px;
+  padding: 0.5rem 0.7rem; border: var(--outline); border-radius: 10px; background: #fff; color: var(--ink);
+}
+.report-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.report-done { font-weight: 900; color: #137333; }
+.btn-ghost-dark { background: transparent; color: var(--ink); border-style: dashed; box-shadow: none; }
+.admin-row p { margin: 0.35rem 0; }
+.admin-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.7rem; }
+.audit-list { display: grid; gap: 0.45rem; font-weight: 700; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.form-field input[type='text'] { font: inherit; }
+@media (max-width: 760px) {
+  .site-nav .nav-button { flex: 1 1 auto; }
+  .admin-actions .btn, .report-actions .btn { flex: 1 1 100%; }
+}

@@ -87,3 +87,49 @@ export function toCreateStartupRequest(values: StartupFormValues): CreateStartup
     roast_level: values.roast_level,
   };
 }
+
+export const ATTACK_LIMITS = {
+  burn: { min: 10, max: 280 },
+  real_problem: { min: 10, max: 500 },
+  power_up: { min: 10, max: 500 },
+} as const;
+
+export type AttackFormValues = { burn: string; real_problem: string; power_up: string };
+export type AttackFormErrors = Partial<Record<keyof AttackFormValues, string>>;
+
+const ATTACK_LABELS: Record<keyof AttackFormValues, string> = {
+  burn: 'The burn',
+  real_problem: 'The real problem',
+  power_up: 'The power-up',
+};
+
+export function validateAttackForm(values: AttackFormValues): AttackFormErrors {
+  const errors: AttackFormErrors = {};
+  (Object.keys(ATTACK_LIMITS) as (keyof AttackFormValues)[]).forEach((field) => {
+    const len = values[field].trim().length;
+    const { min, max } = ATTACK_LIMITS[field];
+    if (len < min) errors[field] = `${ATTACK_LABELS[field]} needs at least ${min} characters.`;
+    else if (len > max) errors[field] = `${ATTACK_LABELS[field]} must be ${max} characters or fewer.`;
+  });
+  return errors;
+}
+
+export const UPDATE_LIMITS = {
+  title: { min: 3, max: 120 },
+  body: { min: 10, max: 1000 },
+} as const;
+
+export function validateUpdateForm(values: { title: string; body: string }) {
+  const errors: Partial<Record<'title' | 'body', string>> = {};
+  const title = values.title.trim().length;
+  const body = values.body.trim().length;
+  if (title < UPDATE_LIMITS.title.min)
+    errors.title = `Title needs at least ${UPDATE_LIMITS.title.min} characters.`;
+  else if (title > UPDATE_LIMITS.title.max)
+    errors.title = `Title must be ${UPDATE_LIMITS.title.max} characters or fewer.`;
+  if (body < UPDATE_LIMITS.body.min)
+    errors.body = `Update needs at least ${UPDATE_LIMITS.body.min} characters — what actually changed?`;
+  else if (body > UPDATE_LIMITS.body.max)
+    errors.body = `Update must be ${UPDATE_LIMITS.body.max} characters or fewer.`;
+  return errors;
+}

@@ -5,9 +5,9 @@ import HpBar from './HpBar';
 
 /**
  * Manga-style share card for one attack (PRD MVP: "Manga-style image of an
- * attack, with link"). Step 2 is mock: the link points at this sample
- * startup page, copy uses the clipboard when available, and the download
- * is a generated SVG (dependency-light, honest) — PNG export is backlog.
+ * attack, with link"). Step 4: real attack/startup data and real share
+ * URL; copy uses the clipboard when available, download is a generated
+ * SVG (dependency-light) — PNG export is backlog.
  */
 
 function shareUrl(startupId: string): string {
@@ -85,7 +85,7 @@ export function shareCardSvg(attack: Attack, startup: Startup): string {
     `<rect x="14" y="14" width="772" height="${height - 28}" rx="20" fill="#fff7e6" stroke="#14102e" stroke-width="6"/>`,
     `<rect x="14" y="14" width="772" height="104" fill="#ff2e88"/>`,
     `<text x="40" y="66" font-family="Arial Black, Arial, sans-serif" font-size="40" fill="#ffffff">${escapeXml(startup.name)} — ROASTED</text>`,
-    `<text x="40" y="98" font-family="Arial, sans-serif" font-size="19" font-weight="bold" fill="#ffffff">${startup.hp} HP left · attack by @${escapeXml(attack.sensei_handle)} · sample data</text>`,
+    `<text x="40" y="98" font-family="Arial, sans-serif" font-size="19" font-weight="bold" fill="#ffffff">${startup.hp} HP left · attack by @${escapeXml(attack.sensei_handle)} </text>`,
     blocks,
     `<text x="40" y="${y + 34}" font-family="Arial Black, Arial, sans-serif" font-size="26" fill="#14102e">RoastArena</text>`,
     `<text x="40" y="${y + 60}" font-family="Arial, sans-serif" font-size="16" fill="#4a4470">${escapeXml(shareUrl(startup.id))}</text>`,
@@ -164,7 +164,7 @@ export default function ShareCardModal({
     setStatus(
       ok
         ? kind === 'link'
-          ? 'Link copied (mock sample link).'
+          ? 'Link copied.'
           : 'Share text copied.'
         : 'Copy failed in this browser — select the link text below and copy it manually.',
     );
@@ -175,12 +175,12 @@ export default function ShareCardModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `roastarena-${startup.id.replace(/^sample-startup-/, '')}-attack.svg`;
+    a.download = `roastarena-${startup.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-attack.svg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    setStatus('SVG card downloaded (sample data). PNG export is in the backlog.');
+    setStatus('SVG card downloaded. PNG export is in the backlog.');
   };
 
   return (
@@ -241,8 +241,8 @@ export default function ShareCardModal({
             ⬇ Download SVG card
           </button>
         </div>
-        <p className="mock-note" aria-live="polite">
-          {status || 'Mock preview — sample startup, sample link. Real share URLs land with the backend (Step 4).'}
+        <p className="fine-note" aria-live="polite">
+          {status || 'Copy the link or download the card — the link opens this startup in the arena.'}
         </p>
       </div>
     </div>

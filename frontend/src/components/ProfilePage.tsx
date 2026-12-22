@@ -1,67 +1,81 @@
-import type { User } from '../types';
-import {
-  GIVE_TO_GET_REQUIRED,
-  MOCK_STARTUPS,
-  attacksByUser,
-  giveToGetMet,
-  startupsByUser,
-} from '../data/mock';
+import { useCallback, useEffect, useState } from 'react';
+import type { ProfileResponse, User } from '../types';
+import { api, ApiFailure, GIVE_TO_GET_REQUIRED, giveToGetMet } from '../api';
 import Avatar from './Avatar';
 import StartupCard from './StartupCard';
-import MockUserSwitcher from './MockUserSwitcher';
+import { AttackFields } from './StartupPage';
+import { ErrorState, LoadingState } from './States';
 
 /**
- * Profile (Step 2, mock). Every number is derived from the sample attacks /
- * startups — no separate invented stats. Sensei rankings/streaks are PRD
- * "later, not in MVP" and are deliberately absent.
+ * Profile (Step 4, real): GET /users/{handle}. Stats come from the API
+ * (computed over visible attacks). Sensei rankings/streaks are PRD
+ * "later, not in MVP" and deliberately absent.
  */
+type ProfileState =
+  | { kind: 'loading' }
+  | { kind: 'error'; error: unknown }
+  | { kind: 'ready'; profile: ProfileResponse };
+
 export default function ProfilePage({
-  user,
+  handle,
   currentUser,
-  onMockUserChange,
-  isOwnPreview,
 }: {
-  user: User;
+  handle: string;
   currentUser: User | null;
-  onMockUserChange: (handle: string) => void;
-  isOwnPreview: boolean;
 }) {
-  const attacks = attacksByUser(user.id);
-  const startups = startupsByUser(user.id);
-  const funnyReceived = attacks.reduce((sum, a) => sum + a.funny_votes, 0);
-  const usefulReceived = attacks.reduce((sum, a) => sum + a.useful_votes, 0);
-  const startupName = (id: string) => MOCK_STARTUPS.find((s) => s.id === id)?.name ?? 'a startup';
+  const [state, setState] = useState<ProfileState>({ kind: 'loading' });
+
+  const load = useCallback(async () => {
+    setState({ kind: 'loading' });
+    try {
+      const profile = await api.profile(handle);
+      setState({ kind: 'ready', profile });
+    } catch (error) {
+      setState({ kind: 'error', error });
+    }
+  }, [handle]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (state.kind === 'loading') return <LoadingState label="Loading profile…" />;
+  if (state.kind === 'error') {
+    const notFound = state.error instanceof ApiFailure && state.error.status === 404;
+    return notFound ? (
+      <section className="empty">
+        <h1 className="section-title">404 — no such sensei</h1>
+        <p>@{handle} is not in this arena (yet).</p>
+        <p><a className="btn btn-primary" href="#/">← Back to the Arena</a></p>
+      </section>
+    ) : (
+      <ErrorState error={state.error} onRetry={() => void load()} title="This profile did not load" />
+    );
+  }
+
+  const { user, startups, attacks, stats } = state.profile;
+  const isOwn = currentUser?.id === user.id;
   const met = giveToGetMet(user);
 
   return (
     <section aria-labelledby="profile-heading">
-      {isOwnPreview && (
-        <MockUserSwitcher currentUser={currentUser} onChange={onMockUserChange} id="mock-user-profile" />
-      )}
-      {isOwnPreview && currentUser?.handle !== user.handle && (
-        <div className="mock-callout" role="note">
-          👀 You are previewing as a visitor, so this page shows{' '}
-          <strong>@{user.handle}</strong>&rsquo;s sample profile. Pick a mock user above to
-          preview their own profile state. (Not a real login — OAuth is Step 3.)
-        </div>
-      )}
-
       <header className="profile-head">
-        <Avatar handle={user.handle} size={88} />
+        <Avatar handle={user.handle} avatarUrl={user.avatar_url} size={88} />
         <div className="profile-id">
           <h1 id="profile-heading" className="profile-name">{user.display_name}</h1>
           <p className="profile-handle">
             @{user.handle}
             {user.role === 'admin' && <span className="badge badge-boss">Admin</span>}
             {user.give_to_get_waived && <span className="badge badge-medium">Give-to-get waived</span>}
+            {isOwn && <span className="badge badge-mild">That is you</span>}
           </p>
           <p className="card-meta">
             <span>
-              {attacks.length > 0 && startups.length > 0
+              {stats.attacks_given > 0 && stats.startups_submitted > 0
                 ? '🥋 Sensei + ⚔️ Challenger'
-                : attacks.length > 0
+                : stats.attacks_given > 0
                   ? '🥋 Sensei'
-                  : startups.length > 0
+                  : stats.startups_submitted > 0
                     ? '⚔️ Challenger'
                     : '👀 Arena newcomer'}
             </span>
@@ -72,28 +86,27 @@ export default function ProfilePage({
                 {new Date(user.created_at).toLocaleDateString('en-IN', {
                   day: 'numeric', month: 'short', year: 'numeric',
                 })}
-              </time>{' '}
-              (sample)
+              </time>
             </span>
           </p>
         </div>
       </header>
 
-      <div className="stat-grid" aria-label="Sample profile stats">
+      <div className="stat-grid" aria-label="Profile stats">
         <div className="stat">
-          <span className="stat-value">{attacks.length}</span>
+          <span className="stat-value">{stats.attacks_given}</span>
           <span className="stat-label">⚔️ Attacks given</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{startups.length}</span>
+          <span className="stat-value">{stats.startups_submitted}</span>
           <span className="stat-label">🚀 Startups submitted</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{funnyReceived}</span>
+          <span className="stat-value">{stats.funny_received}</span>
           <span className="stat-label">😂 Funny received</span>
         </div>
         <div className="stat">
-          <span className="stat-value">{usefulReceived}</span>
+          <span className="stat-value">{stats.useful_received}</span>
           <span className="stat-label">🧠 Useful received</span>
         </div>
       </div>
@@ -122,10 +135,10 @@ export default function ProfilePage({
         )}
         <p>
           {met
-            ? 'Submit is unlocked for this sample user.'
+            ? 'Submit is unlocked.'
             : `Post ${GIVE_TO_GET_REQUIRED - user.attack_count} more attack(s) to unlock submitting a startup.`}
         </p>
-        {isOwnPreview && (
+        {isOwn && (
           <a className="btn btn-secondary" href="#/submit">Go to submit →</a>
         )}
       </div>
@@ -143,15 +156,14 @@ export default function ProfilePage({
 
       <h2 className="section-title">🥋 Attacks by @{user.handle}</h2>
       {attacks.length === 0 ? (
-        <p className="empty">
-          No attacks yet in the sample data. Every sensei starts with a first strike.
-        </p>
+        <p className="empty">No attacks yet. Every sensei starts with a first strike.</p>
       ) : (
         attacks.map((a) => (
           <article key={a.id} className="attack">
             <header className="attack-head">
               <span className="attack-sensei">
-                ⚔️ on <a href={`#/startup/${a.startup_id}`}>{startupName(a.startup_id)}</a>
+                ⚔️ on{' '}
+                <a href={`#/startup/${a.startup_id}`}>{a.startup_name ?? 'a startup'}</a>
               </span>
               <span className="card-meta">
                 <span>😂 {a.funny_votes}</span>
@@ -165,24 +177,13 @@ export default function ProfilePage({
                 </time>
               </span>
             </header>
-            <div className="attack-fields">
-              <div className="field field-burn">
-                <h4>🔥 The burn</h4>
-                <p>{a.burn}</p>
-              </div>
-              <div className="field field-problem">
-                <h4>🎯 The real problem</h4>
-                <p>{a.real_problem}</p>
-              </div>
-              <div className="field field-powerup">
-                <h4>⚡ The power-up</h4>
-                <p>{a.power_up}</p>
-              </div>
-            </div>
+            <AttackFields attack={a} />
           </article>
         ))
       )}
-      <p className="mock-note">Sample profile — every stat above is derived from the fictional sample data.</p>
+      {stats.attacks_given > attacks.length && (
+        <p className="fine-note">Showing the newest {attacks.length} attacks.</p>
+      )}
     </section>
   );
 }

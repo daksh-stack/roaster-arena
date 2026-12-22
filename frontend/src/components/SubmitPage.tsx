@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RoastLevel, Startup, User } from '../types';
-import { GIVE_TO_GET_REQUIRED, giveToGetMet } from '../data/mock';
+import { api, ApiFailure, errorMessage, GIVE_TO_GET_REQUIRED, giveToGetMet } from '../api';
 import {
   LIMITS,
   validateStartupForm,
@@ -9,7 +9,6 @@ import {
   type StartupFormValues,
 } from '../validation';
 import StartupCard, { ROAST_LABELS } from './StartupCard';
-import MockUserSwitcher from './MockUserSwitcher';
 
 const ROAST_HINTS: Record<RoastLevel, string> = {
   mild: 'Gentle. Still honest, less blood.',
@@ -29,23 +28,31 @@ type FieldName = keyof StartupFormErrors;
 
 export default function SubmitPage({
   currentUser,
-  onMockUserChange,
+  authLoading,
 }: {
   currentUser: User | null;
-  onMockUserChange: (handle: string) => void;
+  authLoading: boolean;
 }) {
   const [values, setValues] = useState<StartupFormValues>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({});
   const [submitted, setSubmitted] = useState<Startup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverFields, setServerFields] = useState<StartupFormErrors>({});
   const errorSummaryRef = useRef<HTMLDivElement>(null);
   const [submitAttempts, setSubmitAttempts] = useState(0);
 
-  const errors = useMemo(() => validateStartupForm(values), [values]);
+  const errors = useMemo(
+    () => ({ ...validateStartupForm(values), ...serverFields }),
+    [values, serverFields],
+  );
   const errorCount = Object.keys(errors).length;
   const unlocked = currentUser !== null && giveToGetMet(currentUser);
 
-  const set = (field: keyof StartupFormValues, value: string) =>
+  const set = (field: keyof StartupFormValues, value: string) => {
     setValues((v) => ({ ...v, [field]: value }));
+    setServerFields((f) => ({ ...f, [field]: undefined }));
+  };
   const touch = (field: FieldName) => setTouched((t) => ({ ...t, [field]: true }));
   const showError = (field: FieldName) => (touched[field] ? errors[field] : undefined);
 
@@ -68,19 +75,29 @@ export default function SubmitPage({
     updated_at: new Date().toISOString(),
   };
 
-  const onSubmit = (e: React.FormEvent) => {
+  const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!unlocked) return;
+    if (!unlocked || busy) return;
     setTouched({ name: true, url: true, pitch: true, screenshot_url: true, roast_level: true });
-    if (errorCount > 0) {
-      // Focus after render: the summary may not be in the DOM yet this tick.
+    if (Object.keys(validateStartupForm(values)).length > 0) {
       setSubmitAttempts((n) => n + 1);
       return;
     }
-    const req = toCreateStartupRequest(values);
-    // MOCK ONLY: nothing is sent or saved. Real POST /startups is Step 4.
-    setSubmitted({ ...preview, ...req, id: 'mock-preview-not-saved' });
-    window.scrollTo({ top: 0 });
+    setBusy(true);
+    setServerError(null);
+    try {
+      const created = await api.createStartup(toCreateStartupRequest(values));
+      setSubmitted(created);
+      window.scrollTo({ top: 0 });
+    } catch (err) {
+      if (err instanceof ApiFailure && err.fields) {
+        setServerFields(err.fields as StartupFormErrors);
+        setSubmitAttempts((n) => n + 1);
+      }
+      setServerError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -91,30 +108,22 @@ export default function SubmitPage({
   if (submitted) {
     return (
       <section aria-labelledby="submit-success-heading" className="page-narrow">
-        <h1 id="submit-success-heading" className="section-title">⚔️ Challenger entered… in preview</h1>
-        <div className="mock-callout" role="note">
-          <strong>Mock preview — not saved.</strong> Real submit (POST /startups) lands in Step 4
-          with the backend. Nothing was sent anywhere; refreshing loses this card.
+        <h1 id="submit-success-heading" className="section-title">⚔️ Challenger entered the arena!</h1>
+        <div className="callout" role="note">
+          <strong>{submitted.name} is live in the arena</strong> at 100 HP. Share the link,
+          take the attacks, post the comeback arc.
         </div>
         <div className="preview-wrap">
-          <StartupCard startup={submitted} preview />
+          <StartupCard startup={submitted} />
         </div>
         <p className="feed-hint">
-          {submitted.name} would enter the arena at <strong>100 HP</strong>, roast level{' '}
+          {submitted.name} entered at <strong>100 HP</strong>, roast level{' '}
           {ROAST_LABELS[submitted.roast_level]}, waiting for its first 3 attacks.
         </p>
         <p className="share-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              setSubmitted(null);
-              setValues(EMPTY);
-              setTouched({});
-            }}
-          >
-            Preview another submission
-          </button>
+          <a className="btn btn-primary" href={`#/startup/${submitted.id}`}>
+            See your startup in the arena →
+          </a>
           <a className="btn btn-secondary" href="#/">← Back to the Arena</a>
         </p>
       </section>
@@ -128,25 +137,27 @@ export default function SubmitPage({
         Founders are challengers here. Pick a roast level, take the attacks, post the comeback arc.
       </p>
 
-      <MockUserSwitcher currentUser={currentUser} onChange={onMockUserChange} id="mock-user-submit" />
-
       {/* Give-to-get gate */}
       <div className={`gate ${unlocked ? 'gate-open' : 'gate-locked'}`} aria-live="polite">
-        {!currentUser ? (
+        {authLoading ? (
+          <>
+            <h2>🥋 Checking your login…</h2>
+            <p>One moment while Sensei Miso checks the roster.</p>
+          </>
+        ) : !currentUser ? (
           <>
             <h2>🔒 Login needed to submit</h2>
             <p>
-              Visitors read everything free. Submitting (and attacking/voting) needs an account —
-              Google/GitHub login is Step 3. Use the mock switcher above to preview the signed-in states.
+              Visitors read everything free. Submitting (and attacking/voting) needs an account.
             </p>
-            <a className="btn btn-secondary" href="#/login">See the login screen →</a>
+            <a className="btn btn-secondary" href="#/login">Login with Google / GitHub →</a>
           </>
         ) : unlocked ? (
           <>
             <h2>🔓 Give-to-get: unlocked</h2>
             <p>
               {currentUser.give_to_get_waived
-                ? `@${currentUser.handle} has an admin waiver (early user, sample) — no attacks required before submitting.`
+                ? `@${currentUser.handle} has an admin waiver (early user) — no attacks required before submitting.`
                 : `@${currentUser.handle} has posted ${currentUser.attack_count} attacks (need ${GIVE_TO_GET_REQUIRED}) — you may enter a challenger.`}
             </p>
           </>
@@ -169,8 +180,7 @@ export default function SubmitPage({
             <p>
               Arena law: post <strong>{GIVE_TO_GET_REQUIRED} attacks</strong> on other startups before
               submitting your own — it keeps the feedback flowing. You can draft your submission below;
-              the submit button unlocks after attack #{GIVE_TO_GET_REQUIRED}. (Attack posting itself
-              arrives with the backend; this gate is a mock preview.)
+              the submit button unlocks after attack #{GIVE_TO_GET_REQUIRED}.
             </p>
             <a className="btn btn-secondary" href="#/">Find startups that need attacks →</a>
           </>
@@ -178,10 +188,12 @@ export default function SubmitPage({
       </div>
 
       <div className="submit-layout">
-        <form className="form" onSubmit={onSubmit} noValidate aria-describedby="submit-mock-note">
-          <p id="submit-mock-note" className="mock-note">
-            Mock preview form — validation matches the API contract, but nothing is saved (Step 4).
-          </p>
+        <form className="form" onSubmit={onSubmit} noValidate>
+          {serverError && (
+            <div className="error-summary" role="alert">
+              {serverError}
+            </div>
+          )}
 
           {errorCount > 0 && submitAttempts > 0 && (
             <div className="error-summary" role="alert" tabIndex={-1} ref={errorSummaryRef}>
@@ -268,7 +280,7 @@ export default function SubmitPage({
               <p className="field-error" id="f-shot-error">{errors.screenshot_url}</p>
             ) : (
               <p className="field-hint" id="f-shot-hint">
-                Founder-provided image link. In this mock preview it is validated but never fetched or shown.
+                Founder-provided image link, shown on your card. Direct image URL works best.
               </p>
             )}
           </div>
@@ -292,14 +304,16 @@ export default function SubmitPage({
             </div>
           </fieldset>
 
-          <button type="submit" className="btn btn-primary btn-submit" disabled={!unlocked}>
-            {!currentUser
-              ? '🔒 Login to submit (Step 3)'
-              : unlocked
-                ? '⚔️ Enter the arena (mock preview)'
-                : `🔒 Post ${GIVE_TO_GET_REQUIRED - (currentUser?.attack_count ?? 0)} more attack(s) to unlock`}
+          <button type="submit" className="btn btn-primary btn-submit" disabled={!unlocked || busy}>
+            {busy
+              ? 'Entering the arena…'
+              : !currentUser
+                ? '🔒 Login to submit'
+                : unlocked
+                  ? '⚔️ Enter the arena'
+                  : `🔒 Post ${GIVE_TO_GET_REQUIRED - (currentUser?.attack_count ?? 0)} more attack(s) to unlock`}
           </button>
-          <p className="mock-note">
+          <p className="fine-note">
             By entering you accept the arena rule: roast the product, not the person — and senseis will.
           </p>
         </form>
@@ -307,9 +321,8 @@ export default function SubmitPage({
         <aside className="submit-preview" aria-label="Live preview of your arena card">
           <h2 className="preview-title">Live preview</h2>
           <StartupCard startup={preview} preview />
-          <p className="mock-note">
-            This is how your card will look in the feed (sample panel instead of a screenshot).
-            Preview links are inert in the mock.
+          <p className="fine-note">
+            This is how your card will look in the feed. Preview links are inert until you submit.
           </p>
         </aside>
       </div>

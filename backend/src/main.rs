@@ -123,14 +123,36 @@ async fn main() {
         )
         .route("/startups/{id}", get(routes::get_startup))
         .route("/startups/{id}/attacks", post(routes::create_attack))
-        // Step 4 endpoints exist in the contract; honest 501 until then.
-        .route("/attacks/{id}/vote", post(routes::not_yet_vote))
-        .route("/startups/{id}/updates", post(routes::not_yet_update))
-        .route("/reports", post(routes::not_yet_report))
+        // Step 4: voting, comeback updates, reports, profile, admin.
+        .route("/attacks/{id}/vote", post(routes::vote_attack))
+        .route("/startups/{id}/updates", post(routes::create_update))
+        .route("/reports", post(routes::create_report))
+        .route("/users/{handle}", get(routes::get_profile))
+        .route("/admin/reports", get(routes::admin_list_reports))
         .route(
-            "/admin/{*rest}",
-            get(routes::not_yet_admin).post(routes::not_yet_admin),
+            "/admin/reports/{id}/resolve",
+            post(routes::admin_resolve_report),
         )
+        .route("/admin/startups", get(routes::admin_list_startups))
+        .route(
+            "/admin/startups/{id}/hide",
+            post(routes::admin_hide_startup),
+        )
+        .route(
+            "/admin/startups/{id}/unhide",
+            post(routes::admin_unhide_startup),
+        )
+        .route("/admin/attacks/{id}/hide", post(routes::admin_hide_attack))
+        .route(
+            "/admin/attacks/{id}/unhide",
+            post(routes::admin_unhide_attack),
+        )
+        .route("/admin/boss-of-day", post(routes::admin_set_boss))
+        .route(
+            "/admin/users/{id}/waive-give-to-get",
+            post(routes::admin_waive_give_to_get),
+        )
+        .route("/admin/audit-log", get(routes::admin_audit_log))
         .fallback(not_found)
         .layer(DefaultBodyLimit::max(64 * 1024))
         .layer(middleware::from_fn(security_headers))

@@ -1,18 +1,23 @@
 import type { User } from '../types';
+import { api } from '../api';
 import CatSensei from './CatSensei';
-import MockUserSwitcher from './MockUserSwitcher';
 
 /**
- * Login screen (Step 2 UI, mock). Real Google/GitHub OAuth + session cookie
- * land in Step 3 (docs/API_CONTRACT.md /auth/*). Buttons are disabled and
- * labelled — no fake login success anywhere on this page.
+ * Login screen (Step 4, real): buttons go to the backend OAuth start,
+ * which redirects to Google/GitHub and back with a session cookie.
+ * No passwords, no fake sign-in. ?auth_error=1 from a failed callback
+ * is surfaced here (App reads the flag).
  */
 export default function LoginPage({
   currentUser,
-  onMockUserChange,
+  authLoading,
+  authError,
+  onLogout,
 }: {
   currentUser: User | null;
-  onMockUserChange: (handle: string) => void;
+  authLoading: boolean;
+  authError: boolean;
+  onLogout: () => void;
 }) {
   return (
     <section aria-labelledby="login-heading" className="page-narrow">
@@ -27,37 +32,53 @@ export default function LoginPage({
           and <strong>voting</strong>.
         </p>
 
-        <div className="login-buttons">
-          <button type="button" className="btn btn-oauth" disabled aria-describedby="oauth-note">
-            <span className="oauth-mark" aria-hidden="true">G</span> Continue with Google
-            <span className="step-tag">Step 3</span>
-          </button>
-          <button type="button" className="btn btn-oauth" disabled aria-describedby="oauth-note">
-            <span className="oauth-mark oauth-mark-text" aria-hidden="true">GH</span> Continue with GitHub
-            <span className="step-tag">Step 3</span>
-          </button>
-        </div>
-        <p id="oauth-note" className="mock-note">
-          Mock preview — OAuth is not wired yet (Step 3: Google/GitHub, secure session cookie,
-          no passwords). These buttons do nothing on purpose; there is no fake sign-in.
-        </p>
+        {authError && !currentUser && (
+          <div className="error-summary" role="alert">
+            Login did not complete — the provider round-trip failed or was cancelled.
+            Try again; nothing was saved.
+          </div>
+        )}
+
+        {authLoading ? (
+          <p className="fine-note" role="status">Checking your login…</p>
+        ) : currentUser ? (
+          <>
+            <p className="login-sub">
+              You are in as <strong>@{currentUser.handle}</strong>
+              {currentUser.role === 'admin' ? ' (admin)' : ''}. Sensei Miso approves.
+            </p>
+            <div className="login-buttons">
+              <a className="btn btn-primary" href={`#/profile/${currentUser.handle}`}>
+                Your profile →
+              </a>
+              <a className="btn btn-secondary" href="#/submit">Submit a startup →</a>
+              <button type="button" className="btn btn-oauth" onClick={onLogout}>
+                Log out
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="login-buttons">
+              <a className="btn btn-oauth" href={api.oauthUrl('google')}>
+                <span className="oauth-mark" aria-hidden="true">G</span> Continue with Google
+              </a>
+              <a className="btn btn-oauth" href={api.oauthUrl('github')}>
+                <span className="oauth-mark oauth-mark-text" aria-hidden="true">GH</span> Continue with GitHub
+              </a>
+            </div>
+            <p className="fine-note">
+              OAuth only — no password to leak. If a provider is not configured on the
+              server yet, its button returns an honest error instead of a fake login.
+            </p>
+          </>
+        )}
 
         <ul className="login-perks">
           <li>🥋 <strong>Senseis</strong> attack startups and build a reputation.</li>
           <li>⚔️ <strong>Challengers</strong> submit after posting 2 attacks (give-to-get).</li>
           <li>👀 <strong>Visitors</strong> read everything, no login, no wall.</li>
         </ul>
-
-        <MockUserSwitcher currentUser={currentUser} onChange={onMockUserChange} id="mock-user-login" />
-
-        {currentUser && (
-          <p className="share-actions">
-            <a className="btn btn-primary" href={`#/profile/${currentUser.handle}`}>
-              Preview @{currentUser.handle}&rsquo;s profile →
-            </a>
-            <a className="btn btn-secondary" href="#/submit">Preview submit →</a>
-          </p>
-        )}
       </div>
     </section>
   );

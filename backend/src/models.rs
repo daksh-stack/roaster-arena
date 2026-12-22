@@ -45,6 +45,10 @@ pub struct Startup {
     #[serde(skip)]
     #[sqlx(default)]
     pub hot_score: i64,
+    /// Only present in admin responses / admin startup detail (Step 4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub hidden: Option<bool>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow, Serialize)]
@@ -62,6 +66,14 @@ pub struct Attack {
     pub viewer_votes: Option<Vec<String>>,
     #[serde(serialize_with = "ts")]
     pub created_at: DateTime<Utc>,
+    /// Only present for admin viewers (Step 4 moderation).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub hidden: Option<bool>,
+    /// Only present on profile attacks (which startup was attacked).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub startup_name: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow, Serialize)]
@@ -89,7 +101,7 @@ SELECT s.id, s.challenger_id, u.handle AS challenger_handle, s.name, s.url,
          WHERE a.startup_id = s.id AND NOT a.hidden AND v.kind = 'funny') AS total_funny_votes,
        (SELECT COUNT(*) FROM votes v JOIN attacks a ON a.id = v.attack_id
          WHERE a.startup_id = s.id AND NOT a.hidden AND v.kind = 'useful') AS total_useful_votes,
-       s.is_boss_of_day, s.created_at, s.updated_at,
+       s.is_boss_of_day, s.created_at, s.updated_at, NULL::boolean AS hidden,
        ((SELECT COUNT(*) FROM attacks a WHERE a.startup_id = s.id AND NOT a.hidden) * 10
         + (SELECT COUNT(*) FROM votes v JOIN attacks a ON a.id = v.attack_id
             WHERE a.startup_id = s.id AND NOT a.hidden)) AS hot_score
@@ -105,9 +117,11 @@ SELECT a.id, a.startup_id, a.sensei_id, u.handle AS sensei_handle,
             ELSE COALESCE((SELECT array_agg(v.kind ORDER BY v.kind) FROM votes v
                             WHERE v.attack_id = a.id AND v.user_id = $2), '{}'::text[])
        END AS viewer_votes,
-       a.created_at
+       a.created_at,
+       CASE WHEN $3 THEN a.hidden ELSE NULL END AS hidden,
+       NULL::text AS startup_name
 FROM attacks a JOIN users u ON u.id = a.sensei_id
-WHERE a.startup_id = $1 AND NOT a.hidden
+WHERE a.startup_id = $1 AND ($3 OR NOT a.hidden)
 ORDER BY useful_votes DESC, funny_votes DESC, a.created_at ASC
 "#;
 
@@ -117,3 +131,45 @@ SELECT u.id, u.handle, u.display_name, u.avatar_url, u.role,
        u.give_to_get_waived, u.created_at
 FROM users u
 "#;
+
+#[derive(Debug, Clone, sqlx::FromRow, Serialize)]
+pub struct Report {
+    pub id: Uuid,
+    pub reporter_id: Uuid,
+    pub target_type: String,
+    pub target_id: Uuid,
+    pub reason: String,
+    pub status: String,
+    #[serde(serialize_with = "ts")]
+    pub created_at: DateTime<Utc>,
+    /// Admin list only: who reported.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub reporter_handle: Option<String>,
+    /// Admin list only: startup name, or attack burn excerpt.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub target_label: Option<String>,
+    /// Admin list only: is the target currently hidden?
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(default)]
+    pub target_hidden: Option<bool>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, Serialize)]
+pub struct AuditEntry {
+    pub id: Uuid,
+    pub admin_id: Uuid,
+    pub admin_handle: String,
+    pub action: String,
+    pub target_type: String,
+    pub target_id: Uuid,
+    pub details: serde_json::Value,
+    #[serde(serialize_with = "ts")]
+    pub created_at: DateTime<Utc>,
+}
+
+/// Admin variant of STARTUP_SELECT that exposes the hidden flag.
+pub fn startup_select_admin() -> String {
+    STARTUP_SELECT.replace("NULL::boolean AS hidden", "s.hidden AS hidden")
+}

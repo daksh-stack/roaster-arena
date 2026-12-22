@@ -86,3 +86,23 @@ All benefits above are guesses; no research claims are made.
    Test: % of >12h starving startups reaching 3 attacks within 24h.
 
 All benefits above are guesses; no research claims are made.
+
+## From Step 4 review (23 Dec 2026) — unapproved
+
+1. **"Re-roast me" button after a comeback arc** — challenger flags the
+   startup for a fresh round after posting an update; prior senseis see
+   it surfaced. Benefit (guess): comeback arcs get verified, feeding the
+   PRD comeback metric. Effort: S. Test: % of comeback updates followed
+   by a new attack within 7 days, with vs without the flag.
+2. **HP-drop share prompt** — when a vote crosses the 3-Useful threshold,
+   offer the share card immediately ("you just drained 5 HP"). Benefit
+   (guess): the most dramatic moment becomes the share moment. Effort: S
+   (vote response already returns HP). Test: share-card opens per
+   HP-drop event.
+3. **First-attack in-app notification for challengers** — inbox row when
+   a startup gets its first attack / hits 3 attacks. Benefit (guess):
+   founders return to read feedback, feeding comeback arcs. Effort: M
+   (notifications table + header badge; no email/push). Test: founder
+   return rate within 48h of first attack, before/after.
+
+All benefits above are guesses; no research claims are made.

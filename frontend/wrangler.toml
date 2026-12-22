@@ -1,0 +1,6 @@
+# Cloudflare Pages (Step 4 deploy prep). Dashboard setup is in
+# docs/DEPLOY.md; this file only pins the build output for wrangler users.
+# "roastarena" is a working name — availability not yet checked.
+name = "roastarena"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-23"

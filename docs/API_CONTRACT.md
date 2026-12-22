@@ -2,7 +2,7 @@
 
 Version: v1 (written in Step 1, 22 Dec 2026 — before any backend exists).
 Frontend types in `frontend/src/types.ts` mirror this document field-for-field.
-Mock data in `frontend/src/data/mock.ts` conforms to these shapes.
+(Step 4: mock data deleted; the frontend talks to the real API only.)
 If a field changes, update this doc, `types.ts`, and the backend in the same change.
 
 Base URL: `VITE_API_BASE_URL` on the frontend (e.g. `http://localhost:8080` locally).
@@ -83,12 +83,16 @@ User text is stored as plain text and **never rendered as raw HTML**
   startup, unless `give_to_get_waived` is true (admin waiver for early users).
   Violation → `403` code `give_to_get_required`, message states attacks posted
   vs required. The check is server-side; the UI hint is only a courtesy.
-- **Rate limits (per user, Step 4 tuning):** attacks 10/hour, votes 60/hour,
-  reports 10/hour, startup submissions 3/day. Exceeding → `429 rate_limited`
-  with `Retry-After` header.
-- **Moderation:** admin can hide a startup or attack (`hidden` content returns
-  `404` to non-admins and is excluded from feeds/counts). Reports are queued
-  for admin review. Rule everywhere: roast the product, not the person.
+- **Rate limits (per user):** attacks 10/hour, votes 60/hour,
+  reports 10/hour, comeback updates 10/hour, startup submissions 3/day.
+  Exceeding → `429 rate_limited` with `Retry-After` header. (In-memory,
+  single-instance — see Step 3 review; revisit if scaled out.)
+- **Moderation:** admin can hide/unhide a startup or attack (`hidden` content
+  returns `404` to non-admins and is excluded from feeds/counts/profiles;
+  HP recomputes because it is derived from non-hidden attacks). Hiding the
+  Boss clears Boss of the Day. Reports are queued for admin review; every
+  admin mutation is written to `admin_audit_log`. Reporting your own
+  startup/attack → `403`. Rule everywhere: roast the product, not the person.
 
 ## Resource shapes
 
@@ -187,7 +191,7 @@ on this attack); omitted for visitors.
 | `GET /auth/google/callback` | — | OAuth callback; creates/fetches user, sets session cookie, redirects to frontend. |
 | `GET /auth/github` | — | Redirect to GitHub OAuth consent. |
 | `GET /auth/github/callback` | — | OAuth callback; same behaviour as Google. |
-| `GET /auth/me` | session | `200` → `User`. `401` when logged out. |
+| `GET /auth/me` | session | `200` → `User` + `csrf_token` (Step 4: frontend keeps it in memory for the `x-csrf-token` header — cross-site JS cannot read the backend's csrf cookie). `401` when logged out. |
 | `POST /auth/logout` | session + CSRF | Clears session cookie. `204`. |
 
 OAuth state parameter is validated; redirect targets are allow-listed
@@ -202,10 +206,10 @@ Tab definitions (same as Step 1 mock):
 - `hottest`: `(attack_count * 10 + total_funny_votes + total_useful_votes)` descending.
 - `needs_attacks`: `attack_count < 3`, `created_at` ascending (longest-waiting first).
 
-Response: `Paginated<Startup>`. The Boss of the Day is the startup with
-`is_boss_of_day: true` (at most one; also appears in its tab position in the
-API response). The frontend dedupes it out of the feed grid when it renders
-its own Boss panel above the grid (Step 2 display choice, not an API rule).
+Response: `Paginated<Startup>` plus `boss: Startup | null` (Step 4 — the
+current Boss rides along so the panel works even when the Boss is not on
+this tab's first page). The Boss also appears in `data` at its tab
+position; the frontend dedupes it out of the feed grid for display.
 
 `POST /startups` — session + CSRF + give-to-get. Body:
 
@@ -221,7 +225,9 @@ its own Boss panel above the grid (Step 2 display choice, not an API rule).
 { "startup": { /* Startup */ }, "attacks": [ /* Attack, Useful desc then Funny desc */ ], "updates": [ /* StartupUpdate, newest first */ ] }
 ```
 
-`404` for unknown or hidden startups (non-admin).
+`404` for unknown or hidden startups (non-admin). Admin viewers also get
+`hidden: true/false` on the startup and on each attack, and hidden attacks
+are included for them (moderation); public responses omit `hidden`.
 
 ### Attacks
 
@@ -274,18 +280,40 @@ Non-owner → `403`. Errors: `401`, `403`, `404`, `422`, `429`.
 `201` → `Report` (status `open`). Duplicate open report by same user on same
 target → `409 conflict`. Errors: `401`, `404`, `409`, `422`, `429`.
 
+### Profile (Step 4 addition)
+
+`GET /users/{handle}` — public. Response:
+
+```json
+{
+  "user": { /* User */ },
+  "startups": [ /* Startup, visible only, newest first */ ],
+  "attacks": [ /* Attack + startup_name, visible only, newest 50 */ ],
+  "stats": { "attacks_given": 3, "startups_submitted": 1,
+             "funny_received": 14, "useful_received": 9 }
+}
+```
+
+Stats are computed over all visible attacks (not just the newest 50).
+Hidden startups/attacks never appear. Unknown handle → `404`.
+
 ### Admin (`role: admin` only, session + CSRF)
 
 | Method & path | Description |
 | --- | --- |
-| `GET /admin/reports?status=open` | `Paginated<Report>`, newest first. |
+| `GET /admin/reports?status=open\|actioned\|dismissed\|all` | `Paginated<Report>`, newest first. Admin rows add `reporter_handle`, `target_label`, `target_hidden`. |
 | `POST /admin/reports/{id}/resolve` | Body `{ "status": "actioned" \| "dismissed" }` → `Report`. |
-| `POST /admin/startups/{id}/hide` | Hide startup (and its attacks from public view). `200` → `Startup`. |
-| `POST /admin/attacks/{id}/hide` | Hide one attack; counts/HP recomputed. `200` → `Attack`. |
-| `POST /admin/boss-of-day` | Body `{ "startup_id": "uuid" }` — sets the single Boss of the Day. `200` → `Startup`. |
+| `GET /admin/startups?status=all\|hidden\|visible` | `Paginated<Startup>` incl. `hidden` flag (Boss picker / visibility management). Step 4 addition. |
+| `POST /admin/startups/{id}/hide` | Hide startup (and its attacks from public view; clears Boss). `200` → `Startup` incl. `hidden`. |
+| `POST /admin/startups/{id}/unhide` | Unhide startup. Step 4 addition. |
+| `POST /admin/attacks/{id}/hide` | Hide one attack; counts/HP recomputed. `200` → `Attack` incl. `hidden`. |
+| `POST /admin/attacks/{id}/unhide` | Unhide attack. Step 4 addition. |
+| `POST /admin/boss-of-day` | Body `{ "startup_id": "uuid" }` — sets the single Boss of the Day (transaction; hidden startup → `422`). `200` → `Startup`. |
 | `POST /admin/users/{id}/waive-give-to-get` | Body `{ "waived": true }` → `User`. |
+| `GET /admin/audit-log` | `Paginated<AuditEntry>`, newest first. Step 4 addition. |
 
-Non-admin → `403 forbidden`. Admin actions are audit-logged server-side.
+Non-admin → `403 forbidden`; logged-out → `401`. Admin actions are
+audit-logged in `admin_audit_log` (admin, action, target, details, time).
 
 ## Security requirements (from PRD quality bar)
 
@@ -322,5 +350,11 @@ Non-admin → `403 forbidden`. Admin actions are audit-logged server-side.
     cookie and must be echoed as `x-csrf-token` header. Cross-site prod
     (separate frontend/backend origins) needs SameSite=None + Secure
     (`COOKIE_SAMESITE=none`), else browsers drop the session cookie on fetch.
-- Step 4: voting, HP, give-to-get, moderation, frontend wired to real API, deploy.
+- Step 4 (done, deploy prep only): voting, updates, reports, admin +
+  audit log, profile endpoint, frontend wired to real API (mock deleted),
+  `render.yaml` + `docs/DEPLOY.md`. Live deploy pending Daksh's
+  Neon/Render/Cloudflare/OAuth accounts — see DEPLOY.md. Additions flagged
+  inline above: `/auth/me` csrf_token, feed `boss`, `GET /users/{handle}`,
+  unhide endpoints, `GET /admin/startups`, `GET /admin/audit-log`,
+  admin-only `hidden` fields, self-report 403, updates rate limit.
 - Step 5: tests for auth, give-to-get, voting, HP, permissions; security checks.

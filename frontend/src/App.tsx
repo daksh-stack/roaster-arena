@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ArenaFeed from './components/ArenaFeed';
 import StartupPage from './components/StartupPage';
 import SubmitPage from './components/SubmitPage';
 import LoginPage from './components/LoginPage';
 import ProfilePage from './components/ProfilePage';
+import AdminPage from './components/AdminPage';
 import CatSensei from './components/CatSensei';
-import { MOCK_STARTUPS, attacksFor, updatesFor, userByHandle } from './data/mock';
+import { api, ApiFailure } from './api';
 import type { User } from './types';
 
 /**
  * Hash routing (no router lib): #/ Arena, #/startup/<id>, #/submit,
- * #/login, #/profile, #/profile/<handle>.
+ * #/login, #/profile, #/profile/<handle>, #/admin.
+ * Auth state is real (GET /auth/me, Step 4) — the mock user switcher
+ * and sample data are deleted; production path uses real APIs only.
  */
 function useHashRoute(): string {
   const [hash, setHash] = useState(() => window.location.hash || '#/');
@@ -30,14 +33,50 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
-  // Step 2 mock preview user (NOT a login — OAuth is Step 3). Lifted here so
-  // the give-to-get/profile state is consistent across Submit/Login/Profile.
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const onMockUserChange = (handle: string) =>
-    setCurrentUser(handle === 'visitor' ? null : (userByHandle(handle) ?? null));
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authError] = useState(
+    () => new URLSearchParams(window.location.search).get('auth_error') === '1',
+  );
 
-  // Move focus to the new page on route change (not on first load), so
-  // keyboard / screen-reader users are not stranded on an unmounted link.
+  const refreshAuth = useCallback(async () => {
+    try {
+      const me = await api.me();
+      setCurrentUser(me);
+    } catch (err) {
+      // 401 = visitor (normal). Anything else (backend down/sleeping) also
+      // leaves us as visitor; pages surface their own honest error states.
+      if (!(err instanceof ApiFailure) || err.status !== 401) {
+        console.warn('auth check failed', err);
+      }
+      setCurrentUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAuth();
+    // Clean the one-shot auth_error flag from the URL after reading it.
+    if (window.location.search.includes('auth_error')) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.hash}`,
+      );
+    }
+  }, [refreshAuth]);
+
+  const onLogout = useCallback(async () => {
+    try {
+      await api.logout();
+    } catch {
+      /* session may already be gone; clear locally either way */
+    }
+    setCurrentUser(null);
+    window.location.hash = '#/';
+  }, []);
+
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
@@ -50,17 +89,9 @@ export default function App() {
   const profileMatch = hash.match(/^#\/profile\/(.+)$/);
   const isSubmit = hash === '#/submit';
   const isLogin = hash === '#/login';
+  const isAdmin = hash === '#/admin';
   const isOwnProfile = hash === '#/profile';
   const isArena = hash === '#/' || hash === '#' || hash === '';
-
-  const startup = startupMatch
-    ? MOCK_STARTUPS.find((s) => s.id === decodeURIComponent(startupMatch[1]))
-    : undefined;
-  const profileUser = profileMatch
-    ? userByHandle(decodeURIComponent(profileMatch[1]))
-    : isOwnProfile
-      ? (currentUser ?? userByHandle('priya_pm'))
-      : undefined;
 
   const navCurrent = isArena
     ? 'arena'
@@ -68,13 +99,14 @@ export default function App() {
       ? 'submit'
       : isLogin
         ? 'login'
-        : isOwnProfile || profileMatch
-          ? 'profile'
-          : undefined;
+        : isAdmin
+          ? 'admin'
+          : isOwnProfile || profileMatch
+            ? 'profile'
+            : undefined;
 
   return (
     <div className="app">
-      {/* Not href="#main": that would change the hash and fight the router. */}
       <a
         className="skip-link"
         href="#/"
@@ -87,10 +119,6 @@ export default function App() {
         Skip to content
       </a>
 
-      <div className="sample-banner" role="note">
-        🧪 SAMPLE DATA — Step 2 mock preview. Every startup, person and vote is fictional; nothing is saved.
-      </div>
-
       <header className="site-header">
         <a className="logo" href="#/" aria-label="RoastArena — home">
           <CatSensei size={44} />
@@ -102,42 +130,66 @@ export default function App() {
           <a href="#/profile" aria-current={navCurrent === 'profile' ? 'page' : undefined}>
             {currentUser ? `@${currentUser.handle}` : 'Profile'}
           </a>
-          <a href="#/login" aria-current={navCurrent === 'login' ? 'page' : undefined}>
-            {currentUser ? 'Mock user' : 'Login'}
-          </a>
+          {currentUser?.role === 'admin' && (
+            <a href="#/admin" aria-current={navCurrent === 'admin' ? 'page' : undefined}>
+              Admin
+            </a>
+          )}
+          {currentUser ? (
+            <button type="button" className="nav-button" onClick={() => void onLogout()}>
+              Log out
+            </button>
+          ) : (
+            <a href="#/login" aria-current={navCurrent === 'login' ? 'page' : undefined}>
+              Login
+            </a>
+          )}
         </nav>
       </header>
 
       <main id="main" ref={mainRef} className="container" tabIndex={-1}>
         {isArena ? (
-          <ArenaFeed startups={MOCK_STARTUPS} />
+          <ArenaFeed />
         ) : isSubmit ? (
-          <SubmitPage currentUser={currentUser} onMockUserChange={onMockUserChange} />
+          <SubmitPage currentUser={currentUser} authLoading={authLoading} />
         ) : isLogin ? (
-          <LoginPage currentUser={currentUser} onMockUserChange={onMockUserChange} />
-        ) : startupMatch && startup ? (
-          <StartupPage
-            startup={startup}
-            attacks={attacksFor(startup.id)}
-            updates={updatesFor(startup.id)}
-          />
-        ) : (isOwnProfile || profileMatch) && profileUser ? (
-          <ProfilePage
-            user={profileUser}
+          <LoginPage
             currentUser={currentUser}
-            onMockUserChange={onMockUserChange}
-            isOwnPreview={isOwnProfile}
+            authLoading={authLoading}
+            authError={authError}
+            onLogout={() => void onLogout()}
           />
+        ) : isAdmin ? (
+          <AdminPage currentUser={currentUser} authLoading={authLoading} />
+        ) : startupMatch ? (
+          <StartupPage
+            key={decodeURIComponent(startupMatch[1])}
+            startupId={decodeURIComponent(startupMatch[1])}
+            currentUser={currentUser}
+            onAuthChanged={() => void refreshAuth()}
+          />
+        ) : profileMatch ? (
+          <ProfilePage
+            key={decodeURIComponent(profileMatch[1])}
+            handle={decodeURIComponent(profileMatch[1])}
+            currentUser={currentUser}
+          />
+        ) : isOwnProfile ? (
+          authLoading ? (
+            <p className="empty" role="status">Checking your login…</p>
+          ) : currentUser ? (
+            <ProfilePage handle={currentUser.handle} currentUser={currentUser} />
+          ) : (
+            <section className="empty">
+              <h1 className="section-title">🥋 Your profile needs a login</h1>
+              <p>Visitors read everything free; profiles belong to senseis and challengers.</p>
+              <p><a className="btn btn-primary" href="#/login">Login with Google / GitHub</a></p>
+            </section>
+          )
         ) : (
           <section className="empty">
             <h1 className="section-title">404 — not in this arena</h1>
-            <p>
-              {profileMatch
-                ? 'That sensei/challenger is not in the sample data.'
-                : startupMatch
-                  ? 'That startup is not in this (sample) arena. The link may be from a future step.'
-                  : 'That page does not exist in this preview.'}
-            </p>
+            <p>That page does not exist.</p>
             <p><a className="btn btn-primary" href="#/">← Back to the Arena</a></p>
           </section>
         )}
@@ -146,8 +198,8 @@ export default function App() {
       <footer className="site-footer">
         <p className="footer-rule">🥋 Arena rule: <strong>roast the product, not the person.</strong></p>
         <p>
-          RoastArena is a working name (availability not yet checked). Step 2 of 5 — submit, login,
-          profile and share card as mock UI on sample data. No real accounts, nothing is saved.
+          RoastArena is a working name (availability not yet checked). Founders are
+          challengers, roasters are senseis — funny gets votes, useful drains HP.
         </p>
       </footer>
     </div>

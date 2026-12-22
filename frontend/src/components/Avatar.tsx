@@ -1,11 +1,44 @@
+import { useState } from 'react';
 /**
- * Original CSS/SVG avatar — initial letter on a manga panel colour picked
- * deterministically from the handle. No external images (mock avatar_url
- * is null for every sample user; real OAuth avatars arrive in Step 3).
+ * Avatar: OAuth avatar_url when present and http/https (lazy, no-referrer,
+ * falls back on error), else original SVG initial on a manga panel colour
+ * picked deterministically from the handle.
  */
 const COLORS = ['#ff2e88', '#00b8d4', '#ffd23f', '#7c4dff', '#2ee66b', '#ff7a1a'];
 
-export default function Avatar({ handle, size = 56 }: { handle: string; size?: number }) {
+export default function Avatar({
+  handle,
+  avatarUrl,
+  size = 56,
+}: {
+  handle: string;
+  avatarUrl?: string | null;
+  size?: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  let safe = false;
+  if (avatarUrl) {
+    try {
+      const parsed = new URL(avatarUrl);
+      safe = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      safe = false;
+    }
+  }
+  if (avatarUrl && safe && !failed) {
+    return (
+      <img
+        className="avatar avatar-img"
+        src={avatarUrl}
+        alt={`Avatar for @${handle}`}
+        width={size}
+        height={size}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
   const color = COLORS[[...handle].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % COLORS.length];
   const initial = (handle.replace(/^@/, '')[0] ?? '?').toUpperCase();
   return (
@@ -14,7 +47,7 @@ export default function Avatar({ handle, size = 56 }: { handle: string; size?: n
       height={size}
       viewBox="0 0 64 64"
       role="img"
-      aria-label={`Sample avatar for @${handle}`}
+      aria-label={`Avatar for @${handle}`}
       className="avatar"
     >
       <rect x="3" y="3" width="58" height="58" rx="12" fill={color} stroke="#14102e" strokeWidth="4" />

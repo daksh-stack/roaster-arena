@@ -43,6 +43,8 @@ export interface Startup {
   is_boss_of_day: boolean;
   created_at: string;
   updated_at: string;
+  /** Admin responses only (Step 4 moderation). Absent for public reads. */
+  hidden?: boolean;
 }
 
 export interface Attack {
@@ -58,9 +60,13 @@ export interface Attack {
   power_up: string;
   funny_votes: number;
   useful_votes: number;
-  /** Current viewer's own votes; null/absent when logged out. Step 4+. */
+  /** Current viewer's own votes; absent when logged out. */
   viewer_votes?: VoteKind[];
   created_at: string;
+  /** Admin viewers only (Step 4 moderation). */
+  hidden?: boolean;
+  /** Profile attacks only: name of the startup that was attacked. */
+  startup_name?: string;
 }
 
 export interface StartupUpdate {
@@ -88,6 +94,49 @@ export interface Report {
   target_id: string;
   reason: string;
   status: ReportStatus;
+  created_at: string;
+  /** Admin list only. */
+  reporter_handle?: string;
+  /** Admin list only: startup name or attack burn excerpt. */
+  target_label?: string | null;
+  /** Admin list only: is the target currently hidden? */
+  target_hidden?: boolean | null;
+}
+
+/** GET /auth/me: User plus the CSRF token for mutation headers (Step 4).
+ *  Keep in memory only — never localStorage. */
+export interface MeResponse extends User {
+  csrf_token: string;
+}
+
+/** GET /startups feed envelope: page + current Boss (or null). */
+export interface FeedResponse extends Paginated<Startup> {
+  boss: Startup | null;
+}
+
+/** GET /users/{handle} public profile (Step 4). */
+export interface ProfileResponse {
+  user: User;
+  startups: Startup[];
+  /** Newest 50 visible attacks, each with startup_name. */
+  attacks: Attack[];
+  stats: {
+    attacks_given: number;
+    startups_submitted: number;
+    funny_received: number;
+    useful_received: number;
+  };
+}
+
+/** GET /admin/audit-log entry. */
+export interface AuditEntry {
+  id: string;
+  admin_id: string;
+  admin_handle: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  details: Record<string, unknown>;
   created_at: string;
 }
 

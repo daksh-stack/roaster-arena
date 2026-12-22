@@ -1,0 +1,49 @@
+# RoastArena backend on Render (free tier) — Step 4 deploy prep.
+# NOT deployed yet: Daksh creates the service from the GitHub repo
+# (docs/DEPLOY.md has the click-by-click). Values marked sync: false are
+# entered in the Render dashboard, never committed.
+#
+# Free-tier facts to CONFIRM at deploy time (plans change): free web
+# services sleep after ~15 min idle (first request slow — frontend shows
+# a "waking the arena" state), and free Postgres expires — we use Neon
+# for the database instead (see docs/DEPLOY.md).
+services:
+  - type: web
+    name: roastarena-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      # Neon Postgres connection string (include ?sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      # openssl rand -hex 32
+      - key: SESSION_SECRET
+        sync: false
+      # Exact Cloudflare Pages origin, e.g. https://roastarena.pages.dev
+      - key: FRONTEND_ORIGIN
+        sync: false
+      # This service's own public URL, e.g. https://roastarena-backend.onrender.com
+      # (known only after the service is created — set it, then redeploy)
+      - key: OAUTH_REDIRECT_BASE_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      # Frontend/backend are cross-site in prod; Lax would drop the
+      # session cookie on fetch(). None requires Secure (set above).
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: RUN_MIGRATIONS
+        value: "true"
+      # OAuth apps (docs/DEPLOY.md) — unset provider login returns 503
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      # PORT is injected by Render; the backend reads it.

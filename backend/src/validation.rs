@@ -145,6 +145,36 @@ pub fn validate_attack(
     }
 }
 
+#[derive(Debug)]
+pub struct UpdateInput {
+    pub title: String,
+    pub body: String,
+}
+
+pub fn validate_update(title: &str, body: &str) -> Result<UpdateInput, Fields> {
+    let mut fields = Fields::new();
+    let title = title.trim().to_string();
+    let body = body.trim().to_string();
+    check_len(&mut fields, "title", "Title", &title, 3, 120);
+    check_len(&mut fields, "body", "Update", &body, 10, 1000);
+    if fields.is_empty() {
+        Ok(UpdateInput { title, body })
+    } else {
+        Err(fields)
+    }
+}
+
+pub fn validate_report_reason(reason: &str) -> Result<String, Fields> {
+    let mut fields = Fields::new();
+    let reason = reason.trim().to_string();
+    check_len(&mut fields, "reason", "Reason", &reason, 3, 500);
+    if fields.is_empty() {
+        Ok(reason)
+    } else {
+        Err(fields)
+    }
+}
+
 /// HP rule (PRD): 100 - 5 per attack with >= 3 useful votes, floor 0.
 /// SQL derives the same value at read time; this is the tested reference.
 #[allow(dead_code)]
@@ -219,6 +249,15 @@ mod tests {
     fn attack_limits() {
         assert!(validate_attack(&"b".repeat(10), &"p".repeat(10), &"u".repeat(10)).is_ok());
         assert!(validate_attack("too short", &"p".repeat(501), &"u".repeat(10)).is_err());
+    }
+
+    #[test]
+    fn update_and_report_limits() {
+        assert!(validate_update("Fixed it", "We changed the thing properly.").is_ok());
+        assert!(validate_update("no", "short").is_err());
+        assert!(validate_report_reason("spam links everywhere").is_ok());
+        assert!(validate_report_reason("x").is_err());
+        assert!(validate_report_reason(&"r".repeat(501)).is_err());
     }
 
     #[test]
