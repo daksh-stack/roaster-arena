@@ -67,3 +67,22 @@ reference — see `docs/PRD.md`.
    profile shares / return visits for senseis with vs without a pin.
 
 All benefits above are guesses; no research claims are made.
+
+## From Step 3 review (23 Dec 2026) — unapproved
+
+1. **"Waking the arena" cold-start state + feed skeleton** — Render free tier
+   sleeps; first feed load in Step 4 should show a cat-sensei waking animation
+   instead of a spinner/blank. Benefit (guess): fewer bounces on the slow
+   first request the PRD already predicts. Effort: S (frontend state only).
+   Test: bounce rate on sessions whose first API call takes >3s, before/after.
+2. **Attack draft autosave (localStorage)** — senseis writing a 500-char
+   power-up lose it on accidental navigation/login redirect. Benefit (guess):
+   more completed attacks, feeding the 3-in-24h goal. Effort: S. Test:
+   composer completion rate with vs without draft restore.
+3. **Needs-Attacks push to idle senseis (in-app only)** — when a startup has
+   waited >12h with <3 attacks, surface it on the profile of senseis who
+   attacked recently. Benefit (guess): rescues starving startups without
+   email/push infra. Effort: M (query + profile slot; no notifications).
+   Test: % of >12h starving startups reaching 3 attacks within 24h.
+
+All benefits above are guesses; no research claims are made.

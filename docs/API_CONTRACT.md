@@ -307,6 +307,20 @@ Non-admin → `403 forbidden`. Admin actions are audit-logged server-side.
 
 - Step 1 (this doc + mock UI): contract written; mock data conforms.
 - Step 2 (done, mock): Submit / Login / Profile / share-card UI against this contract. No contract fields changed; client validation in `frontend/src/validation.ts` mirrors the limits table above.
-- Step 3: Rust + Axum + SQLx + Postgres implementing auth, startups, attacks; Docker.
+- Step 3 (done): Rust + Axum + SQLx + Postgres implementing auth, startups,
+  attacks; Docker. Status notes (no shape changes):
+  - HP is derived at read time from votes (same rule), not stored.
+  - Give-to-get is already enforced on POST /startups (this contract requires
+    it there), ahead of the PRD step split; Step 4 wires the UI to it.
+  - Step 4 endpoints (vote/updates/reports/admin) return `501` with code
+    `not_implemented` (new code, flagged here) until Step 4.
+  - Unconfigured OAuth provider returns `503` code `oauth_not_configured`
+    (new code, flagged here); provider failure redirects to frontend
+    `/?auth_error=1#/login`.
+  - `GET /health` added (ops only, `{status:"ok"}`, checks DB).
+  - Sessions are DB-backed; CSRF token travels in a readable `roast_csrf`
+    cookie and must be echoed as `x-csrf-token` header. Cross-site prod
+    (separate frontend/backend origins) needs SameSite=None + Secure
+    (`COOKIE_SAMESITE=none`), else browsers drop the session cookie on fetch.
 - Step 4: voting, HP, give-to-get, moderation, frontend wired to real API, deploy.
 - Step 5: tests for auth, give-to-get, voting, HP, permissions; security checks.

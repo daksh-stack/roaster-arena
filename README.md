@@ -12,7 +12,7 @@ you may submit), and comeback-arc updates when founders fix things.
 
 Full spec: [`docs/PRD.md`](docs/PRD.md) · API: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
 
-## Status: Step 2 of 5 (Frontend B)
+## Status: Step 3 of 5 (Backend A)
 
 Done in Step 1: design system, Arena feed (Boss of the Day + New / Hottest /
 Needs Attacks), Startup page, API contract (`docs/API_CONTRACT.md`) mirrored
@@ -43,45 +43,111 @@ Done in Step 2:
 Routes (hash routing, no router lib): `#/` Arena · `#/startup/<id>` ·
 `#/submit` · `#/login` · `#/profile` · `#/profile/<handle>`.
 
-**Mock vs real — read this:** everything in the UI is **sample data**
-(fictional startups/people/votes, `example.com` links, CSS placeholder panels
-instead of screenshots), labelled with a banner in the app. The "mock preview
-as" switcher is NOT a login — real Google/GitHub OAuth is Step 3. Submit,
-votes and share links are mock/local only; nothing is saved or sent. Report
-is disabled until Step 4; the attack composer is deliberately not faked.
-There is no backend yet.
+Done in Step 3 (backend, not yet wired to the frontend):
+
+- **Rust + Axum + SQLx + PostgreSQL** in `backend/`: migrations for users,
+  sessions, startups, attacks, votes, updates, reports (all tables now;
+  vote uniqueness, single-Boss index, contract length checks in the DB).
+- **Auth**: Google + GitHub OAuth authorization-code flow (state check,
+  Google PKCE), DB-backed sessions (only HMAC hashes stored), httpOnly
+  session cookie + CSRF double-submit header on every mutation, logout,
+  `GET /auth/me`. Unconfigured provider → honest `503 oauth_not_configured`,
+  never a fake login.
+- **Core APIs** per `docs/API_CONTRACT.md`: `GET /startups` (new / hottest /
+  needs_attacks, cursor pagination), `POST /startups` (give-to-get enforced
+  server-side — the contract requires it on this endpoint), `GET
+  /startups/{id}` (attacks + updates, HP derived from useful votes),
+  `POST /startups/{id}/attacks`, `GET /health`. Basic per-user rate limits
+  (attacks 10/h, submissions 3/day, in-memory/single-instance).
+- **Step 4 endpoints** (vote, updates, reports, admin) return honest
+  `501 not_implemented` — present in the contract, not half-faked.
+- **Docker**: `docker-compose.yml` runs frontend + backend + Postgres with
+  healthchecks; optional SAMPLE seed behind a compose profile (dev only).
+
+**Mock vs real — read this:** the *frontend* is still sample data (banner in
+the app, mock user switcher, nothing saved) until Step 4 wires it to the API.
+The *backend* is real code against real Postgres, verified locally against
+PostgreSQL 16 (migrations, seed, feed sorts, HP=95 derivation, 401/403/422/
+give-to-get/own-attack flows, OAuth redirect shapes with dummy creds).
+**Docker itself was not available in the build VM, so `docker compose up`
+has NOT been run yet** — compose/Dockerfiles are written and YAML-checked
+only. Real OAuth login is unverified until Daksh provides Google/GitHub
+OAuth app credentials (setup below).
 
 Roadmap (one step at a time, Research Supervisor review gates each step):
 
 1. **Frontend A** — design system, Arena feed, Startup page, mock data, API contract. ✅
-2. **Frontend B** — Submit flow, login screens, profile, share card, mobile view. ← *you are here*
-3. Backend A — Rust + Axum + SQLx + PostgreSQL, migrations, auth, startup/attack APIs, Docker.
-4. Backend B — voting, HP, give-to-get, moderation, connect frontend, deploy (free tiers).
+2. **Frontend B** — Submit flow, login screens, profile, share card, mobile view. ✅
+3. **Backend A** — Rust + Axum + SQLx + PostgreSQL, migrations, auth, startup/attack APIs, Docker. ← *you are here*
+4. Backend B — voting, HP, give-to-get UI wiring, moderation, connect frontend, deploy (free tiers).
 5. Testing — unit, API, end-to-end, security checks, bug fixes.
 
 Supervisor reviews live in `docs/STEP*_REVIEW.md`; unapproved ideas in `BACKLOG.md`.
 
-## Run it (Step 2)
+## Run it (Step 3)
 
-Requires Node.js 18+ and npm.
+### Full stack with Docker (recommended)
+
+```bash
+cp .env.example .env        # set SESSION_SECRET (openssl rand -hex 32)
+docker compose up --build   # frontend :5173 · API :8080 · Postgres :5432
+docker compose --profile seed run --rm seed   # optional SAMPLE data, dev only
+docker compose down         # stop (add -v to wipe the database volume)
+```
+
+Compose has dev-only default secrets so it boots out of the box — override
+`SESSION_SECRET`/`POSTGRES_PASSWORD` anywhere public, and do not expose the
+Postgres port in production.
+
+### Backend without Docker (needs local Postgres 16+)
+
+```bash
+createdb roastarena
+cd backend
+cp .env.example .env        # edit DATABASE_URL + SESSION_SECRET, then export:
+set -a; source .env; set +a
+cargo run                   # migrations run automatically at boot
+cargo test                  # unit tests (validation / HP / handles)
+```
+
+### Frontend only (mock UI, as in Step 2)
 
 ```bash
 cd frontend
 npm install
-npm run dev        # dev server, http://localhost:5173
+npm run dev                 # http://localhost:5173
+npm run build               # tsc + vite build
 ```
 
-Production build + local preview:
+### Environment variables
 
-```bash
-cd frontend
-npm run build      # tsc type-check + vite build → frontend/dist/
-npm run preview    # serve the built app locally
-```
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Postgres connection string |
+| `SESSION_SECRET` | yes | ≥32 chars, `openssl rand -hex 32` |
+| `FRONTEND_ORIGIN` | yes | Exact CORS origin + post-login redirect target |
+| `OAUTH_REDIRECT_BASE_URL` | no | Public backend base; default `http://localhost:8080` |
+| `PORT` | no | Default 8080 |
+| `COOKIE_SECURE` | no | `true` behind https; default follows FRONTEND_ORIGIN scheme |
+| `COOKIE_SAMESITE` | no | `lax` local/same-site; `none` (+ Secure) if frontend/backend are cross-site in prod |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | pair | Unset → Google login 503 |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | pair | Unset → GitHub login 503 |
+| `RUN_MIGRATIONS` | no | Default true; set `false` to skip boot migrations |
 
-No environment variables are needed for Step 2 (the mock UI calls no API).
-`.env.example` documents `VITE_API_BASE_URL` for Step 4 and backend variable
-names for Step 3+. Never commit real secrets.
+### OAuth app setup (Daksh, before real login works)
+
+No credentials are in the repo; create both apps and put the values in
+`.env` (never commit them):
+
+- **Google**: Google Cloud Console → APIs & Services → Credentials →
+  OAuth client ID (Web). Authorized redirect URI:
+  `http://localhost:8080/auth/google/callback` (prod: `<backend-url>/auth/google/callback`).
+- **GitHub**: GitHub → Settings → Developer settings → OAuth Apps → New.
+  Authorization callback URL:
+  `http://localhost:8080/auth/github/callback` (prod: `<backend-url>/auth/github/callback`).
+
+First admin (after logging in once):
+`UPDATE users SET role='admin' WHERE handle='<your-handle>';`
 
 ## Folder tree
 
@@ -90,11 +156,27 @@ roastarena/
 ├── README.md                  # this file
 ├── BACKLOG.md                 # supervisor ideas — unapproved, not built
 ├── .env.example               # variable names only, no secrets
+├── docker-compose.yml         # frontend + backend + Postgres (+ seed profile)
 ├── docs/
 │   ├── PRD.md                 # Daksh's PRD v1 (22 Dec 2026)
 │   ├── API_CONTRACT.md        # full API contract (written in Step 1)
 │   ├── STEP1_REVIEW.md        # Research Supervisor review of Step 1
-│   └── STEP2_REVIEW.md        # Research Supervisor review of Step 2
+│   ├── STEP2_REVIEW.md        # Research Supervisor review of Step 2
+│   └── STEP3_REVIEW.md        # Research Supervisor review of Step 3
+├── backend/                   # Rust + Axum + SQLx
+│   ├── Cargo.toml
+│   ├── Dockerfile             # multi-stage, non-root
+│   ├── .env.example
+│   ├── migrations/            # SQLx migrations (run at boot)
+│   ├── seed/dev_seed.sql      # SAMPLE dev data, manual/profile only
+│   └── src/
+│       ├── main.rs            # router, CORS, security headers
+│       ├── config.rs          # env config, fail-fast
+│       ├── auth.rs            # OAuth, sessions, CSRF
+│       ├── routes.rs          # feed/startups/attacks, rate limits
+│       ├── models.rs          # contract response shapes + SQL
+│       ├── validation.rs      # contract limits + unit tests
+│       └── error.rs           # contract error envelope
 └── frontend/                  # React + TypeScript + Vite
     ├── index.html
     ├── package.json
