@@ -37,7 +37,13 @@ export function sortForTab(startups: Startup[], tab: FeedTab): Startup[] {
 export default function ArenaFeed({ startups }: { startups: Startup[] }) {
   const [tab, setTab] = useState<FeedTab>('new');
   const boss = startups.find((s) => s.is_boss_of_day);
-  const visible = useMemo(() => sortForTab(startups, tab), [startups, tab]);
+  // Step 2 polish: the Boss has its own panel above, so it is deduped out of
+  // the grid (Step 1 review known issue). The API still returns it in tab
+  // order — this is a display choice, noted in docs/API_CONTRACT.md.
+  const visible = useMemo(
+    () => sortForTab(startups, tab).filter((s) => !s.is_boss_of_day),
+    [startups, tab],
+  );
   const activeHint = TABS.find((t) => t.id === tab)?.hint;
 
   return (
@@ -55,7 +61,11 @@ export default function ArenaFeed({ startups }: { startups: Startup[] }) {
             comeback arc when they fix it.
           </p>
           <p className="hero-note">
-            Step 1 preview — submit &amp; login arrive in Step 2. Everything below is sample data.
+            Step 2 preview — submit, login &amp; profiles are mock UI. Everything below is sample data.
+          </p>
+          <p className="hero-actions">
+            <a className="btn btn-primary" href="#/submit">⚔️ Submit your startup</a>
+            <a className="btn btn-secondary" href="#/login">🥋 Become a sensei</a>
           </p>
         </div>
         <div className="hero-mascot">
@@ -80,7 +90,7 @@ export default function ArenaFeed({ startups }: { startups: Startup[] }) {
               <p className="card-meta">
                 <span className={`badge badge-${boss.roast_level}`}>{ROAST_LABELS[boss.roast_level]}</span>
                 <span>⚔️ {boss.attack_count} attacks</span>
-                <span>by @{boss.challenger_handle}</span>
+                <span>by <a href={`#/profile/${boss.challenger_handle}`}>@{boss.challenger_handle}</a></span>
               </p>
               <HpBar hp={boss.hp} large />
               <a className="btn btn-primary" href={`#/startup/${boss.id}`}>

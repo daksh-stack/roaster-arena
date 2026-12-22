@@ -1,4 +1,4 @@
-import type { Attack, Startup, StartupUpdate } from '../types';
+import type { Attack, Startup, StartupUpdate, User } from '../types';
 
 /**
  * STEP 1 SAMPLE DATA ONLY.
@@ -131,6 +131,16 @@ export const MOCK_ATTACKS: Attack[] = [
     power_up: 'Replace the hero image with a real input-to-plan screenshot, ugly fridge photo included.',
     funny_votes: 5, useful_votes: 2, created_at: '2026-12-22T07:20:00.000Z',
   },
+  // FocusFrog — one attack from a rookie sensei (drives the give-to-get
+  // locked-state demo in Step 2: rookie_ria has 1 of the 2 required attacks)
+  {
+    id: 'sample-attack-ff1', startup_id: 'sample-startup-focusfrog',
+    sensei_id: 'sample-user-ria', sensei_handle: 'rookie_ria',
+    burn: 'A frog judging my screen time. I already have a screen-time report judging me, and it is free.',
+    real_problem: 'The judgement is the whole pitch, but there is no stated payoff for staying focused beyond guilt.',
+    power_up: 'Show one concrete reward loop: streaks that unlock frog outfits, or a weekly focus report worth screenshotting.',
+    funny_votes: 4, useful_votes: 2, created_at: '2026-12-22T08:00:00.000Z',
+  },
   // NapScore
   {
     id: 'sample-attack-ns1', startup_id: 'sample-startup-napscore',
@@ -244,6 +254,58 @@ export const MOCK_STARTUPS: Startup[] = seeds.map((seed) => {
     total_useful_votes: attacks.reduce((sum, a) => sum + a.useful_votes, 0),
   };
 });
+
+/**
+ * Sample users (Step 2). attack_count is DERIVED from MOCK_ATTACKS so the
+ * give-to-get gate, profile stats and attack lists can never disagree.
+ * avatar_url is null for everyone: the UI draws original CSS/SVG avatars
+ * (no external images in the mock).
+ */
+type UserSeed = Omit<User, 'attack_count'>;
+
+const userSeeds: UserSeed[] = [
+  { id: 'sample-user-meera', handle: 'meera_builds', display_name: 'Meera (sample)', avatar_url: null, role: 'user', give_to_get_waived: true, created_at: '2026-12-18T04:30:00.000Z' },
+  { id: 'sample-user-arjun', handle: 'arjun_ships', display_name: 'Arjun (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T05:00:00.000Z' },
+  { id: 'sample-user-sana', handle: 'sana_sleepy', display_name: 'Sana (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T06:00:00.000Z' },
+  { id: 'sample-user-dev', handle: 'dev_does_cs', display_name: 'Dev (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T07:00:00.000Z' },
+  { id: 'sample-user-kabir', handle: 'kabir_rents', display_name: 'Kabir (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T08:00:00.000Z' },
+  { id: 'sample-user-isha', handle: 'isha_eats', display_name: 'Isha (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T09:00:00.000Z' },
+  { id: 'sample-user-rohan', handle: 'sensei_rohan', display_name: 'Rohan (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T10:00:00.000Z' },
+  { id: 'sample-user-priya', handle: 'priya_pm', display_name: 'Priya (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T11:00:00.000Z' },
+  { id: 'sample-user-vikram', handle: 'vikram_vc_bait', display_name: 'Vikram (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T12:00:00.000Z' },
+  { id: 'sample-user-tara', handle: 'tara_tests', display_name: 'Tara (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-18T13:00:00.000Z' },
+  { id: 'sample-user-ria', handle: 'rookie_ria', display_name: 'Ria (sample)', avatar_url: null, role: 'user', give_to_get_waived: false, created_at: '2026-12-22T07:30:00.000Z' },
+];
+
+export const MOCK_USERS: User[] = userSeeds.map((seed) => ({
+  ...seed,
+  attack_count: MOCK_ATTACKS.filter((a) => a.sensei_id === seed.id).length,
+}));
+
+export function userByHandle(handle: string): User | undefined {
+  return MOCK_USERS.find((u) => u.handle === handle);
+}
+
+/** Attacks a user has given (sensei side), newest first. */
+export function attacksByUser(userId: string): Attack[] {
+  return MOCK_ATTACKS.filter((a) => a.sensei_id === userId).sort((a, b) =>
+    b.created_at.localeCompare(a.created_at),
+  );
+}
+
+/** Startups a user has submitted (challenger side), newest first. */
+export function startupsByUser(userId: string): Startup[] {
+  return MOCK_STARTUPS.filter((s) => s.challenger_id === userId).sort((a, b) =>
+    b.created_at.localeCompare(a.created_at),
+  );
+}
+
+/** PRD give-to-get: 2 attacks posted before submitting, unless waived. */
+export const GIVE_TO_GET_REQUIRED = 2;
+
+export function giveToGetMet(user: User): boolean {
+  return user.give_to_get_waived || user.attack_count >= GIVE_TO_GET_REQUIRED;
+}
 
 export function attacksFor(startupId: string): Attack[] {
   return MOCK_ATTACKS.filter((a) => a.startup_id === startupId);

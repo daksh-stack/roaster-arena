@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Attack, Startup, StartupUpdate, VoteKind } from '../types';
 import HpBar from './HpBar';
 import { ROAST_LABELS, ScreenshotPlaceholder } from './StartupCard';
+import ShareCardModal from './ShareCard';
 import { computeHp } from '../data/mock';
 
 type LocalVotes = Record<string, Record<VoteKind, boolean>>;
@@ -10,17 +11,21 @@ function AttackCard({
   attack,
   localVotes,
   onToggle,
+  onShare,
 }: {
   attack: Attack;
   localVotes: Record<VoteKind, boolean>;
   onToggle: (attackId: string, kind: VoteKind) => void;
+  onShare: (attack: Attack) => void;
 }) {
   const toggle = (kind: VoteKind) => onToggle(attack.id, kind);
 
   return (
     <article className="attack">
       <header className="attack-head">
-        <span className="attack-sensei">🥋 @{attack.sensei_handle}</span>
+        <span className="attack-sensei">
+          🥋 <a href={`#/profile/${attack.sensei_handle}`}>@{attack.sensei_handle}</a>
+        </span>
         <time dateTime={attack.created_at}>
           {new Date(attack.created_at).toLocaleDateString('en-IN', {
             day: 'numeric', month: 'short', year: 'numeric',
@@ -58,6 +63,9 @@ function AttackCard({
         >
           🧠 Useful · {attack.useful_votes + (localVotes.useful ? 1 : 0)}
         </button>
+        <button type="button" className="vote vote-share" onClick={() => onShare(attack)}>
+          📣 Share
+        </button>
         <span className="mock-note">Mock preview — votes are local only, not saved (real voting: Step 4)</span>
       </footer>
     </article>
@@ -77,6 +85,7 @@ export default function StartupPage({
   // HP is still derived with the real PRD rule, so crossing the 3-Useful
   // threshold visibly drops HP exactly as the explainer says.
   const [localVotes, setLocalVotes] = useState<LocalVotes>({});
+  const [sharing, setSharing] = useState<Attack | null>(null);
   const toggleVote = (attackId: string, kind: VoteKind) =>
     setLocalVotes((all) => ({
       ...all,
@@ -111,7 +120,9 @@ export default function StartupPage({
           </div>
           <p className="startup-pitch">{startup.pitch}</p>
           <p className="card-meta">
-            <span>Challenger: @{startup.challenger_handle}</span>
+            <span>
+              Challenger: <a href={`#/profile/${startup.challenger_handle}`}>@{startup.challenger_handle}</a>
+            </span>
             <span aria-hidden="true">·</span>
             <span>⚔️ {startup.attack_count} {startup.attack_count === 1 ? 'attack' : 'attacks'}</span>
           </p>
@@ -144,7 +155,7 @@ export default function StartupPage({
               <h3>{u.title}</h3>
               <p>{u.body}</p>
               <p className="card-meta">
-                <span>@{u.challenger_handle}</span>
+                <span><a href={`#/profile/${u.challenger_handle}`}>@{u.challenger_handle}</a></span>
                 <span aria-hidden="true">·</span>
                 <time dateTime={u.created_at}>
                   {new Date(u.created_at).toLocaleDateString('en-IN', {
@@ -162,7 +173,8 @@ export default function StartupPage({
           ⚔️ Attacks ({attacks.length})
         </h2>
         <p className="feed-hint">
-          Sorted by Useful votes. Posting an attack needs login — that arrives in Step 2/3.
+          Sorted by Useful votes. Posting an attack needs login + the backend (Steps 3–4) — the
+          attack composer is deliberately not faked in this preview.
         </p>
         {sortedAttacks.length === 0 ? (
           <p className="empty">
@@ -176,10 +188,23 @@ export default function StartupPage({
               attack={a}
               localVotes={localVotes[a.id] ?? { funny: false, useful: false }}
               onToggle={toggleVote}
+              onShare={setSharing}
             />
           ))
         )}
       </section>
+
+      {sharing && (
+        <ShareCardModal
+          attack={{
+            ...sharing,
+            funny_votes: sharing.funny_votes + (localVotes[sharing.id]?.funny ? 1 : 0),
+            useful_votes: sharing.useful_votes + (localVotes[sharing.id]?.useful ? 1 : 0),
+          }}
+          startup={{ ...startup, hp: displayHp }}
+          onClose={() => setSharing(null)}
+        />
+      )}
     </>
   );
 }

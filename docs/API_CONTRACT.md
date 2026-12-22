@@ -203,7 +203,9 @@ Tab definitions (same as Step 1 mock):
 - `needs_attacks`: `attack_count < 3`, `created_at` ascending (longest-waiting first).
 
 Response: `Paginated<Startup>`. The Boss of the Day is the startup with
-`is_boss_of_day: true` (at most one; also appears in its tab position).
+`is_boss_of_day: true` (at most one; also appears in its tab position in the
+API response). The frontend dedupes it out of the feed grid when it renders
+its own Boss panel above the grid (Step 2 display choice, not an API rule).
 
 `POST /startups` — session + CSRF + give-to-get. Body:
 
@@ -304,7 +306,7 @@ Non-admin → `403 forbidden`. Admin actions are audit-logged server-side.
 ## Step mapping
 
 - Step 1 (this doc + mock UI): contract written; mock data conforms.
-- Step 2: Submit / Login / Profile / share-card UI against this contract (mock).
+- Step 2 (done, mock): Submit / Login / Profile / share-card UI against this contract. No contract fields changed; client validation in `frontend/src/validation.ts` mirrors the limits table above.
 - Step 3: Rust + Axum + SQLx + Postgres implementing auth, startups, attacks; Docker.
 - Step 4: voting, HP, give-to-get, moderation, frontend wired to real API, deploy.
 - Step 5: tests for auth, give-to-get, voting, HP, permissions; security checks.

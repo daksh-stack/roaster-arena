@@ -35,3 +35,35 @@ reference — see `docs/PRD.md`.
 - Check "RoastArena" name availability (domain, trademark, social handles)
   before launch — currently a working name only.
 - Re-confirm free-tier limits (Cloudflare Pages, Render, Neon) before Step 4 deploy.
+
+## From Step 2 build (22 Dec 2026) — noted, unapproved
+
+- **Attack composer UI** — deliberately NOT built in Step 2 (not in its done
+  criteria; posting needs login + backend, Steps 3–4). The Startup page says
+  so instead of faking a composer. Build it with the real POST
+  /startups/{id}/attacks wiring, with the Step 1 quality-meter idea above.
+- **PNG share-card export** — Step 2 ships copy-link / copy-text / SVG
+  download (dependency-light). PNG (for platforms that reject SVG) needs a
+  canvas/html-to-image approach; revisit in Step 4 with real share URLs.
+
+## From Step 2 review (22 Dec 2026) — unapproved
+
+1. **"Needs 1 more attack" rescue slot on Submit** — when a challenger is
+   give-to-get locked, show one specific Needs-Attacks startup inline with a
+   direct attack CTA instead of a generic arena link. User benefit (guess):
+   locked founders convert to senseis instead of bouncing, feeding the
+   3-attacks-in-24h launch goal. Effort: S (data already in feed response).
+   Test: % of locked submitters who post an attack within a session, before
+   vs after.
+2. **Share-card HP stamp variants** — card headline changes with HP band
+   ("FULL HP — untouched" / "HP CRITICAL — comeback arc loading"). User
+   benefit (guess): more shareable drama, more click-through to the startup
+   page. Effort: S (copy variants only). Test: share-link click-through rate
+   by variant once real URLs exist (Step 4+).
+3. **Profile "best attack" pin** — sensei pins one attack to the top of
+   their profile. User benefit (guess): profiles become a portfolio senseis
+   link elsewhere, bringing return visits (PRD weekly-returning-senseis
+   metric). Effort: M (needs a pinned_attack_id field + API + UI). Test:
+   profile shares / return visits for senseis with vs without a pin.
+
+All benefits above are guesses; no research claims are made.

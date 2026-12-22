@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import ArenaFeed from './components/ArenaFeed';
 import StartupPage from './components/StartupPage';
+import SubmitPage from './components/SubmitPage';
+import LoginPage from './components/LoginPage';
+import ProfilePage from './components/ProfilePage';
 import CatSensei from './components/CatSensei';
-import { MOCK_STARTUPS, attacksFor, updatesFor } from './data/mock';
+import { MOCK_STARTUPS, attacksFor, updatesFor, userByHandle } from './data/mock';
+import type { User } from './types';
 
-/** Hash routing (Step 1, no router lib): #/ = Arena, #/startup/<id> = Startup page. */
+/**
+ * Hash routing (no router lib): #/ Arena, #/startup/<id>, #/submit,
+ * #/login, #/profile, #/profile/<handle>.
+ */
 function useHashRoute(): string {
   const [hash, setHash] = useState(() => window.location.hash || '#/');
   useEffect(() => {
@@ -23,6 +30,12 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
 
+  // Step 2 mock preview user (NOT a login — OAuth is Step 3). Lifted here so
+  // the give-to-get/profile state is consistent across Submit/Login/Profile.
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const onMockUserChange = (handle: string) =>
+    setCurrentUser(handle === 'visitor' ? null : (userByHandle(handle) ?? null));
+
   // Move focus to the new page on route change (not on first load), so
   // keyboard / screen-reader users are not stranded on an unmounted link.
   useEffect(() => {
@@ -32,10 +45,32 @@ export default function App() {
     }
     mainRef.current?.focus({ preventScroll: true });
   }, [hash]);
+
   const startupMatch = hash.match(/^#\/startup\/(.+)$/);
+  const profileMatch = hash.match(/^#\/profile\/(.+)$/);
+  const isSubmit = hash === '#/submit';
+  const isLogin = hash === '#/login';
+  const isOwnProfile = hash === '#/profile';
+  const isArena = hash === '#/' || hash === '#' || hash === '';
+
   const startup = startupMatch
     ? MOCK_STARTUPS.find((s) => s.id === decodeURIComponent(startupMatch[1]))
     : undefined;
+  const profileUser = profileMatch
+    ? userByHandle(decodeURIComponent(profileMatch[1]))
+    : isOwnProfile
+      ? (currentUser ?? userByHandle('priya_pm'))
+      : undefined;
+
+  const navCurrent = isArena
+    ? 'arena'
+    : isSubmit
+      ? 'submit'
+      : isLogin
+        ? 'login'
+        : isOwnProfile || profileMatch
+          ? 'profile'
+          : undefined;
 
   return (
     <div className="app">
@@ -53,7 +88,7 @@ export default function App() {
       </a>
 
       <div className="sample-banner" role="note">
-        🧪 SAMPLE DATA — Step 1 mock preview. Every startup, attack and vote below is fictional.
+        🧪 SAMPLE DATA — Step 2 mock preview. Every startup, person and vote is fictional; nothing is saved.
       </div>
 
       <header className="site-header">
@@ -62,39 +97,57 @@ export default function App() {
           <span className="logo-text">Roast<span className="logo-accent">Arena</span></span>
         </a>
         <nav className="site-nav" aria-label="Main">
-          <a href="#/" aria-current={!startupMatch ? 'page' : undefined}>Arena</a>
-          <button type="button" className="nav-disabled" disabled title="Submit flow arrives in Step 2">
-            Submit <span className="step-tag">Step 2</span>
-          </button>
-          <button type="button" className="nav-disabled" disabled title="Login arrives in Step 2">
-            Login <span className="step-tag">Step 2</span>
-          </button>
+          <a href="#/" aria-current={navCurrent === 'arena' ? 'page' : undefined}>Arena</a>
+          <a href="#/submit" aria-current={navCurrent === 'submit' ? 'page' : undefined}>Submit</a>
+          <a href="#/profile" aria-current={navCurrent === 'profile' ? 'page' : undefined}>
+            {currentUser ? `@${currentUser.handle}` : 'Profile'}
+          </a>
+          <a href="#/login" aria-current={navCurrent === 'login' ? 'page' : undefined}>
+            {currentUser ? 'Mock user' : 'Login'}
+          </a>
         </nav>
       </header>
 
       <main id="main" ref={mainRef} className="container" tabIndex={-1}>
-        {startupMatch && !startup ? (
-          <section className="empty">
-            <h1 className="section-title">404 — challenger not found</h1>
-            <p>That startup is not in this (sample) arena. The link may be from a future step.</p>
-            <p><a className="btn btn-primary" href="#/">← Back to the Arena</a></p>
-          </section>
-        ) : startup ? (
+        {isArena ? (
+          <ArenaFeed startups={MOCK_STARTUPS} />
+        ) : isSubmit ? (
+          <SubmitPage currentUser={currentUser} onMockUserChange={onMockUserChange} />
+        ) : isLogin ? (
+          <LoginPage currentUser={currentUser} onMockUserChange={onMockUserChange} />
+        ) : startupMatch && startup ? (
           <StartupPage
             startup={startup}
             attacks={attacksFor(startup.id)}
             updates={updatesFor(startup.id)}
           />
+        ) : (isOwnProfile || profileMatch) && profileUser ? (
+          <ProfilePage
+            user={profileUser}
+            currentUser={currentUser}
+            onMockUserChange={onMockUserChange}
+            isOwnPreview={isOwnProfile}
+          />
         ) : (
-          <ArenaFeed startups={MOCK_STARTUPS} />
+          <section className="empty">
+            <h1 className="section-title">404 — not in this arena</h1>
+            <p>
+              {profileMatch
+                ? 'That sensei/challenger is not in the sample data.'
+                : startupMatch
+                  ? 'That startup is not in this (sample) arena. The link may be from a future step.'
+                  : 'That page does not exist in this preview.'}
+            </p>
+            <p><a className="btn btn-primary" href="#/">← Back to the Arena</a></p>
+          </section>
         )}
       </main>
 
       <footer className="site-footer">
         <p className="footer-rule">🥋 Arena rule: <strong>roast the product, not the person.</strong></p>
         <p>
-          RoastArena is a working name (availability not yet checked). Step 1 of 5 — design system,
-          Arena feed and Startup page on sample data. No accounts, no real startups, nothing is saved.
+          RoastArena is a working name (availability not yet checked). Step 2 of 5 — submit, login,
+          profile and share card as mock UI on sample data. No real accounts, nothing is saved.
         </p>
       </footer>
     </div>

@@ -29,14 +29,21 @@ export function ScreenshotPlaceholder({ seed }: { seed: string }) {
   );
 }
 
-export default function StartupCard({ startup }: { startup: Startup }) {
+export default function StartupCard({
+  startup,
+  preview = false,
+}: {
+  startup: Startup;
+  /** Preview cards (Submit flow) render no links — the startup does not exist yet. */
+  preview?: boolean;
+}) {
   return (
     <article className="card">
       <ScreenshotPlaceholder seed={startup.id} />
       <div className="card-body">
         <div className="card-top">
           <h3 className="card-name">
-            <a href={`#/startup/${startup.id}`}>{startup.name}</a>
+            {preview ? startup.name : <a href={`#/startup/${startup.id}`}>{startup.name}</a>}
           </h3>
           <span className={`badge badge-${startup.roast_level}`}>{ROAST_LABELS[startup.roast_level]}</span>
         </div>
@@ -45,12 +52,23 @@ export default function StartupCard({ startup }: { startup: Startup }) {
         <p className="card-meta">
           <span>⚔️ {startup.attack_count} {startup.attack_count === 1 ? 'attack' : 'attacks'}</span>
           <span aria-hidden="true">·</span>
-          <span>by @{startup.challenger_handle}</span>
+          <span>
+            by{' '}
+            {preview ? (
+              `@${startup.challenger_handle}`
+            ) : (
+              <a href={`#/profile/${startup.challenger_handle}`}>@{startup.challenger_handle}</a>
+            )}
+          </span>
           {startup.attack_count < 3 && <span className="needs-tag">Needs attacks</span>}
         </p>
-        <a className="card-cta" href={`#/startup/${startup.id}`}>
-          Enter the arena →
-        </a>
+        {preview ? (
+          <span className="card-cta card-cta-preview">Enter the arena → (preview)</span>
+        ) : (
+          <a className="card-cta" href={`#/startup/${startup.id}`}>
+            Enter the arena →
+          </a>
+        )}
       </div>
     </article>
   );
