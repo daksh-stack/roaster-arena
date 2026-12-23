@@ -1,4 +1,4 @@
-/* RoastArena design system — Step 1
+/* Roast My Startup design system — Step 1
    Palette: midnight indigo / hot pink / electric cyan / punchy yellow.
    Manga panels + thick outlines for chrome; calm readable text for feedback. */
 
@@ -70,7 +70,7 @@ a:hover { color: var(--yellow); }
 }
 .logo { display: inline-flex; align-items: center; gap: 0.55rem; text-decoration: none; }
 .logo-text {
-  font-family: var(--font-head); font-size: 2rem; letter-spacing: 0.04em;
+  font-family: var(--font-head); font-size: 1.7rem; white-space: nowrap; letter-spacing: 0.04em;
   color: var(--paper); text-shadow: 3px 3px 0 var(--pink);
 }
 .logo-accent { color: var(--yellow); text-shadow: 3px 3px 0 var(--indigo-950); }
@@ -284,6 +284,7 @@ a:hover { color: var(--yellow); }
 }
 .footer-rule { font-size: 1.1rem; color: var(--paper); margin: 0 0 0.5rem; }
 .site-footer p { max-width: 44rem; margin: 0.3rem auto; }
+.site-footer a { color: var(--cyan); font-weight: 800; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 760px) {
@@ -292,7 +293,7 @@ a:hover { color: var(--yellow); }
   .hero-mascot { order: -1; }
   .hero-mascot .cat-sensei { width: 104px; height: 104px; }
   .grid { grid-template-columns: 1fr; }
-  .logo-text { font-size: 1.6rem; }
+  .logo-text { font-size: 1.35rem; }
 }
 
 /* ---------- Reduced motion ---------- */

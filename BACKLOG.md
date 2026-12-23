@@ -1,4 +1,4 @@
-# RoastArena Backlog
+# Roast My Startup Backlog
 
 Ideas from Research Supervisor reviews and elsewhere. **Nothing here is
 approved or built.** An idea moves into a step only if Daksh approves it.
@@ -32,8 +32,10 @@ reference — see `docs/PRD.md`.
 
 ## Pre-launch checks (not features)
 
-- Check "RoastArena" name availability (domain, trademark, social handles)
-  before launch — currently a working name only.
+- ~~Check "RoastArena" name availability~~ — DONE 2026-12-23: roastarena.com
+  was taken; renamed to **Roast My Startup by Zelo**
+  (roast-my-startup.zelo.co.in). Social handles for the new name still
+  worth claiming.
 - Re-confirm free-tier limits (Cloudflare Pages, Render, Neon) before Step 4 deploy.
 
 ## From Step 2 build (22 Dec 2026) — noted, unapproved

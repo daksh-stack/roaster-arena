@@ -1,4 +1,9 @@
-# RoastArena deploy guide (Step 4 prep — not yet deployed)
+# Roast My Startup deploy guide — live at roast-my-startup.zelo.co.in
+
+Renamed 2026-12-23 from the working name "RoastArena" (roastarena.com was
+taken) to **Roast My Startup by Zelo**, hosted on Daksh's domain as
+`https://roast-my-startup.zelo.co.in`. Internal identifiers (repo
+`roaster-arena`, backend service `roastarena-backend`) are unchanged.
 
 Free-tier stack per PRD: **Cloudflare Pages** (frontend) + **Render** free
 Docker web service (backend) + **Neon** free Postgres. Nothing here has
@@ -38,8 +43,8 @@ Order matters: Neon → Render → Cloudflare Pages → OAuth apps → env fixup
 3. Fill the env vars Render asks for (`sync: false` in `render.yaml`):
    - `DATABASE_URL` — Neon string from step 1.
    - `SESSION_SECRET` — generate locally: `openssl rand -hex 32`.
-   - `FRONTEND_ORIGIN` — placeholder for now (Pages URL from step 3),
-     e.g. `https://roastarena.pages.dev`. Must be exact, no trailing slash.
+   - `FRONTEND_ORIGIN` — `https://roast-my-startup.zelo.co.in` (final
+     custom domain, known up front). Exact origin, no trailing slash.
    - `OAUTH_REDIRECT_BASE_URL` — this service's own URL, known after
      creation, e.g. `https://roastarena-backend.onrender.com`.
    - OAuth ids/secrets — from step 4 (can deploy first; unset providers
@@ -63,11 +68,21 @@ Order matters: Neon → Render → Cloudflare Pages → OAuth apps → env fixup
      `https://<backend>.onrender.com` (no trailing slash). This is baked
      in at build time — changing it later needs a redeploy.
 3. Deploy. Hash routing (`#/startup/…`) means no SPA rewrite rules are
-   needed; `frontend/public/_headers` adds security headers.
-4. Note the Pages URL (e.g. `https://roastarena.pages.dev`) and set it as
-   `FRONTEND_ORIGIN` on Render (exact origin, https, no trailing slash),
-   then redeploy/restart the backend. CORS and post-login redirects use
-   exactly this origin.
+   needed; `frontend/public/_headers` adds security headers. Note the
+   default Pages URL (e.g. `https://<project>.pages.dev`) — needed for DNS.
+4. **Custom domain:** Pages project → **Custom domains** → **Set up a
+   custom domain** → `roast-my-startup.zelo.co.in`. Cloudflare shows the
+   DNS target. At wherever `zelo.co.in` DNS is managed (registrar /
+   Cloudflare / Vercel DNS), add ONE record:
+   `CNAME  roast-my-startup  →  <project>.pages.dev`
+   ⚠️ Do NOT touch the `@` or `www` records — the live Zelo site
+   (www.zelo.co.in) depends on them. SSL for the subdomain is issued
+   automatically once DNS propagates.
+5. Confirm Render `FRONTEND_ORIGIN=https://roast-my-startup.zelo.co.in`
+   (set in step 2) and redeploy/restart the backend if you changed it.
+   CORS and post-login redirects use exactly this origin. The
+   `.pages.dev` URL will also serve the site, but login/CORS only work
+   from the custom domain — always share the custom domain.
 
 ## 4. OAuth apps (login)
 
@@ -78,7 +93,7 @@ Redirect URIs use the **backend** URL:
   Authorized redirect URI: `https://<backend>.onrender.com/auth/google/callback`.
   Put the id/secret in Render as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 - **GitHub**: GitHub → Settings → Developer settings → OAuth Apps → New.
-  Homepage URL: the Pages URL.
+  Homepage URL: `https://roast-my-startup.zelo.co.in`.
   Authorization callback URL: `https://<backend>.onrender.com/auth/github/callback`.
   Put the id/secret in Render as `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`.
 
@@ -87,7 +102,7 @@ Render if you haven't, then redeploy the backend.
 
 ## 5. First admin
 
-1. Open the Pages URL, log in once (creates your user).
+1. Open https://roast-my-startup.zelo.co.in, log in once (creates your user).
 2. In the Neon SQL editor (or psql with `DATABASE_URL`):
 
    ```sql
@@ -101,7 +116,7 @@ Render if you haven't, then redeploy the backend.
 ## 6. Smoke checklist after deploy
 
 - [ ] `GET https://<backend>/health` → `{"status":"ok"}`.
-- [ ] Pages URL loads; Arena shows the empty state (fresh DB, no sample
+- [ ] https://roast-my-startup.zelo.co.in loads (valid SSL); Arena shows the empty state (fresh DB, no sample
       data — seed is dev-only, never run it in prod).
 - [ ] Login with Google and with GitHub; nav shows `@yourhandle`;
       logout works.
@@ -121,8 +136,8 @@ Render if you haven't, then redeploy the backend.
       because the backend origin did not exist yet).
 - [ ] Confirm the GitHub Actions CI run for the deploy commit is green
       (workflow added in Step 5; its first run is the first verification).
-- [ ] Check "RoastArena" name availability before announcing anywhere
-      (domain, trademark, handles — still unchecked).
+- [ ] Confirm branding reads "Roast My Startup by Zelo" everywhere
+      (renamed 2026-12-23; roastarena.com was already taken).
 
 ## Env reference (prod)
 
@@ -130,7 +145,7 @@ Render if you haven't, then redeploy the backend.
 | --- | --- | --- |
 | Render | `DATABASE_URL` | Neon string with `?sslmode=require` |
 | Render | `SESSION_SECRET` | `openssl rand -hex 32` output |
-| Render | `FRONTEND_ORIGIN` | `https://<pages-url>` exact origin |
+| Render | `FRONTEND_ORIGIN` | `https://roast-my-startup.zelo.co.in` exact origin |
 | Render | `OAUTH_REDIRECT_BASE_URL` | `https://<backend>.onrender.com` |
 | Render | `COOKIE_SECURE` | `true` |
 | Render | `COOKIE_SAMESITE` | `none` (cross-site prod) |

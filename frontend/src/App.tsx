@@ -120,9 +120,9 @@ export default function App() {
       </a>
 
       <header className="site-header">
-        <a className="logo" href="#/" aria-label="RoastArena — home">
+        <a className="logo" href="#/" aria-label="Roast My Startup by Zelo — home">
           <CatSensei size={44} />
-          <span className="logo-text">Roast<span className="logo-accent">Arena</span></span>
+          <span className="logo-text">Roast My <span className="logo-accent">Startup</span></span>
         </a>
         <nav className="site-nav" aria-label="Main">
           <a href="#/" aria-current={navCurrent === 'arena' ? 'page' : undefined}>Arena</a>
@@ -198,8 +198,10 @@ export default function App() {
       <footer className="site-footer">
         <p className="footer-rule">🥋 Arena rule: <strong>roast the product, not the person.</strong></p>
         <p>
-          RoastArena is a working name (availability not yet checked). Founders are
-          challengers, roasters are senseis — funny gets votes, useful drains HP.
+          <strong>Roast My Startup</strong> by{' '}
+          <a href="https://www.zelo.co.in" target="_blank" rel="noreferrer">Zelo</a>.
+          Founders are challengers, roasters are senseis — funny gets votes,
+          useful drains HP.
         </p>
       </footer>
     </div>

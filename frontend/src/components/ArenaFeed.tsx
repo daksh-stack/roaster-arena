@@ -74,7 +74,7 @@ export default function ArenaFeed() {
     <>
       <section className="hero" aria-labelledby="hero-heading">
         <div className="hero-copy">
-          <p className="hero-kicker">Founders enter. Senseis attack. Startups level up.</p>
+          <p className="hero-kicker">Roast My Startup by Zelo — founders enter, senseis attack, startups level up.</p>
           <h1 id="hero-heading" className="hero-title">
             Your startup.<br />
             <span className="hero-title-accent">Roasted properly.</span>

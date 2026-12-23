@@ -1,5 +1,5 @@
 /**
- * RoastArena API types — field-for-field mirror of docs/API_CONTRACT.md.
+ * Roast My Startup API types — field-for-field mirror of docs/API_CONTRACT.md.
  * If a field changes here, change the contract in the same commit (and vice versa).
  * All timestamps are ISO 8601 UTC strings. All ids are opaque strings (UUIDs in prod).
  */

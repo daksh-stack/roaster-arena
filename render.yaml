@@ -1,4 +1,4 @@
-# RoastArena backend on Render (free tier) — Step 4 deploy prep.
+# Roast My Startup backend on Render (free tier) — Step 4 deploy prep.
 # NOT deployed yet: Daksh creates the service from the GitHub repo
 # (docs/DEPLOY.md has the click-by-click). Values marked sync: false are
 # entered in the Render dashboard, never committed.
@@ -22,7 +22,7 @@ services:
       # openssl rand -hex 32
       - key: SESSION_SECRET
         sync: false
-      # Exact Cloudflare Pages origin, e.g. https://roastarena.pages.dev
+      # Exact frontend origin: https://roast-my-startup.zelo.co.in
       - key: FRONTEND_ORIGIN
         sync: false
       # This service's own public URL, e.g. https://roastarena-backend.onrender.com

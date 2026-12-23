@@ -1,6 +1,7 @@
 # Cloudflare Pages (Step 4 deploy prep). Dashboard setup is in
 # docs/DEPLOY.md; this file only pins the build output for wrangler users.
-# "roastarena" is a working name — availability not yet checked.
+# Pages project name (internal); public brand is Roast My Startup by Zelo
+# at roast-my-startup.zelo.co.in (custom domain, see docs/DEPLOY.md).
 name = "roastarena"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-23"

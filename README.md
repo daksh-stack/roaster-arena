@@ -1,4 +1,4 @@
-# RoastArena
+# Roast My Startup by Zelo
 
 A web-only platform where founders submit their startup link and other people
 roast it — anime battle arena theme, Gen Z tone. Founders are **challengers**,
@@ -7,8 +7,11 @@ roasters are **senseis**. Every attack has three moves: **the burn**,
 (100 − 5 per attack marked Useful by 3+ people), give-to-get (2 attacks before
 you may submit), and comeback-arc updates when founders fix things.
 
-> **"RoastArena" is a working name.** Availability (domain, trademark, handles)
-> has **not** been checked yet — that check is a pre-launch task.
+> **Renamed 2026-12-23:** formerly the working name "RoastArena" —
+> roastarena.com was already taken by an existing roast platform, so the
+> product is **Roast My Startup by Zelo**, hosted at
+> https://roast-my-startup.zelo.co.in (subdomain of Daksh's zelo.co.in).
+> Internal identifiers (repo, crate, service names) keep the old name.
 
 Full spec: [`docs/PRD.md`](docs/PRD.md) · API: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
 
@@ -18,8 +21,7 @@ All 5 PRD steps are built and supervisor-reviewed (`docs/STEP*_REVIEW.md`).
 **The app is not live yet**: live deploy is blocked on Daksh's accounts/
 credentials (Neon, Render, Cloudflare, Google/GitHub OAuth apps) — the
 click-by-click is [`docs/DEPLOY.md`](docs/DEPLOY.md), and free-tier limits
-must be re-confirmed at deploy time. "RoastArena" name availability is
-also still unchecked (pre-launch task).
+must be re-confirmed at deploy time.
 
 | Area | State |
 | --- | --- |

@@ -17,7 +17,7 @@ function shareUrl(startupId: string): string {
 
 export function shareText(attack: Attack, startup: Startup, url: string = shareUrl(startup.id)): string {
   return [
-    `⚔️ ${startup.name} got roasted on RoastArena (${startup.hp} HP left)`,
+    `⚔️ ${startup.name} got roasted on Roast My Startup (${startup.hp} HP left)`,
     `🔥 The burn: ${attack.burn}`,
     `🎯 The real problem: ${attack.real_problem}`,
     `⚡ The power-up: ${attack.power_up}`,
@@ -87,7 +87,7 @@ export function shareCardSvg(attack: Attack, startup: Startup, url: string = sha
     `<text x="40" y="66" font-family="Arial Black, Arial, sans-serif" font-size="40" fill="#ffffff">${escapeXml(startup.name)} — ROASTED</text>`,
     `<text x="40" y="98" font-family="Arial, sans-serif" font-size="19" font-weight="bold" fill="#ffffff">${startup.hp} HP left · attack by @${escapeXml(attack.sensei_handle)} </text>`,
     blocks,
-    `<text x="40" y="${y + 34}" font-family="Arial Black, Arial, sans-serif" font-size="26" fill="#14102e">RoastArena</text>`,
+    `<text x="40" y="${y + 34}" font-family="Arial Black, Arial, sans-serif" font-size="26" fill="#14102e">Roast My Startup by Zelo</text>`,
     `<text x="40" y="${y + 60}" font-family="Arial, sans-serif" font-size="16" fill="#4a4470">${escapeXml(url)}</text>`,
     `</svg>`,
   ].join('');
@@ -175,7 +175,7 @@ export default function ShareCardModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `roastarena-${startup.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-attack.svg`;
+    a.download = `roast-my-startup-${startup.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-attack.svg`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -204,7 +204,7 @@ export default function ShareCardModal({
           <header className="share-card-head">
             <CatSensei size={52} />
             <div>
-              <p className="share-card-brand">Roast<span>Arena</span></p>
+              <p className="share-card-brand">Roast My <span>Startup</span></p>
               <p className="share-card-sub">{startup.name} — roasted ⚔️</p>
             </div>
             <span className="share-card-hp">{startup.hp} HP</span>

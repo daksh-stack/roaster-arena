@@ -1,5 +1,5 @@
 /**
- * Original cat sensei mascot — drawn for RoastArena, not based on any
+ * Original cat sensei mascot — drawn for Roast My Startup, not based on any
  * existing anime character. Inline SVG so Step 1 needs no image assets.
  */
 export default function CatSensei({ size = 72 }: { size?: number }) {
@@ -9,7 +9,7 @@ export default function CatSensei({ size = 72 }: { size?: number }) {
       height={size}
       viewBox="0 0 120 120"
       role="img"
-      aria-label="RoastArena cat sensei mascot"
+      aria-label="Roast My Startup cat sensei mascot"
       className="cat-sensei"
     >
       {/* ears */}

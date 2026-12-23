@@ -1,5 +1,5 @@
 /**
- * RoastArena API client (Step 4). Talks to the real backend only —
+ * Roast My Startup API client (Step 4). Talks to the real backend only —
  * there is no mock mode anymore (mock data deleted in Step 4).
  *
  * Base URL: VITE_API_BASE_URL baked at build time (see .env.example).
