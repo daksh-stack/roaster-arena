@@ -1,0 +1,85 @@
+# RoastArena CI (Step 5). Free-tier aware: two small jobs, cargo/npm caches,
+# no matrix. Runs on push + PR. NOTE: authored in Step 5 but not yet run —
+# first push after Step 5 is its first real execution.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend build + unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_API_BASE_URL: http://localhost:8080
+      # Dependency audit: report-only for now (does not fail the build)
+      # until Daksh decides the severity bar for launch.
+      - run: npm audit --audit-level=high
+        continue-on-error: true
+
+  backend:
+    name: Backend build + unit/integration/E2E tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: roastarena_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/roastarena_test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/roastarena_test
+      SESSION_SECRET: ci-test-secret-at-least-32-characters-long
+      FRONTEND_ORIGIN: http://localhost:5173
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo build
+      # Unit tests + API integration tests against the Postgres service.
+      - run: cargo test
+      # API-level E2E founder/roaster flow against the running binary.
+      - name: E2E flow (scripts/e2e_flow.py)
+        working-directory: .
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          PORT=8080 ./backend/target/debug/roastarena-backend &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/health && break
+            sleep 1
+          done
+          API_BASE=http://localhost:8080 python3 scripts/e2e_flow.py
