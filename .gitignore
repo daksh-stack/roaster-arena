@@ -4,4 +4,5 @@ target/
 .env
 .env.*
 !.env.example
+!.env.production
 *.tsbuildinfo
