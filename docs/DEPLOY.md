@@ -6,9 +6,10 @@ taken) to **Roast My Startup by Zelo**, hosted on Daksh's domain as
 `roaster-arena`, backend service `roastarena-backend`) are unchanged.
 
 Free-tier stack per PRD: **Cloudflare Pages** (frontend) + **Render** free
-Docker web service (backend) + **Neon** free Postgres. Nothing here has
-been created yet — every account/service below is Daksh's to create.
-Code is ready up to this point; this doc is the click-by-click.
+Docker web service (backend) + **Neon** free Postgres. Status
+2026-12-23: Neon + Render backend live (`/health` ok, migrations ran),
+Pages project `roast-my-startup-1fz.pages.dev` created; custom domain +
+OAuth in progress. This doc is the click-by-click.
 
 > **Confirm free-tier limits at deploy time.** Plans change often.
 > Known from the PRD (re-verify): Render free web services sleep after
