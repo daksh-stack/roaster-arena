@@ -1,6 +1,13 @@
-# Cloudflare Pages security headers (Step 4 deploy prep).
+# Cloudflare Pages security headers (Step 4 deploy prep; CSP added Step 5).
 # Hash routing means no SPA rewrites are needed.
+# CSP notes: scripts are 'self' only. 'unsafe-inline' is styles-only
+# (React style attributes + Google Fonts CSS). img-src allows https/http
+# because founder screenshot + OAuth avatar URLs are external by design.
+# connect-src https: is broad because the API origin (Render URL) is only
+# known at deploy time — tighten it to the exact backend origin in
+# docs/DEPLOY.md's post-deploy step once that URL exists.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https: http:; connect-src 'self' https: http://localhost:8080; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

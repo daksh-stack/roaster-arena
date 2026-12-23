@@ -114,6 +114,13 @@ Render if you haven't, then redeploy the backend.
 - [ ] Set Boss of the Day; confirm the Boss panel on the Arena.
 - [ ] Post a comeback arc as the startup owner.
 - [ ] Wait ~20 min, reload: first load shows "waking the arena", then works.
+- [ ] Tighten the CSP in `frontend/public/_headers`: replace
+      `connect-src 'self' https: http://localhost:8080` with
+      `connect-src 'self' https://<backend>.onrender.com`, redeploy Pages,
+      and confirm the site still loads data (Step 5 shipped it broad
+      because the backend origin did not exist yet).
+- [ ] Confirm the GitHub Actions CI run for the deploy commit is green
+      (workflow added in Step 5; its first run is the first verification).
 - [ ] Check "RoastArena" name availability before announcing anywhere
       (domain, trademark, handles — still unchecked).
 

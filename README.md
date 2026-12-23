@@ -12,69 +12,55 @@ you may submit), and comeback-arc updates when founders fix things.
 
 Full spec: [`docs/PRD.md`](docs/PRD.md) · API: [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md)
 
-## Status: Step 4 of 5 (Backend B + frontend wiring + deploy prep)
+## Status: Step 5 of 5 (Testing + security + bug fixes) — code complete, deploy pending Daksh
 
-Steps 1–3 done (design system/feed/startup page; submit/login/profile/
-share card; Rust backend with auth + core APIs + Docker files).
+All 5 PRD steps are built and supervisor-reviewed (`docs/STEP*_REVIEW.md`).
+**The app is not live yet**: live deploy is blocked on Daksh's accounts/
+credentials (Neon, Render, Cloudflare, Google/GitHub OAuth apps) — the
+click-by-click is [`docs/DEPLOY.md`](docs/DEPLOY.md), and free-tier limits
+must be re-confirmed at deploy time. "RoastArena" name availability is
+also still unchecked (pre-launch task).
 
-Done in Step 4:
+| Area | State |
+| --- | --- |
+| Arena feed (Boss + New/Hottest/Needs Attacks), startup page, HP | ✅ real API |
+| Submit + give-to-get (2 attacks or admin waiver) | ✅ enforced server-side |
+| Attacks (burn / real problem / power-up), Funny+Useful voting | ✅ toggle, own-vote blocked |
+| Comeback-arc updates (owner only) | ✅ |
+| Share card (manga SVG download + copy text/link) | ✅ PNG export is backlog |
+| Reports, admin hide/unhide, Boss picker, waiver, audit log | ✅ audit transactional with action (Step 5) |
+| Profile (`GET /users/{handle}`) | ✅ stats visibility-aligned (Step 5) |
+| OAuth login (Google/GitHub) | ⚠️ code complete, **unverified** — no provider credentials exist yet; unconfigured providers return honest 503 |
+| Tests | ✅ backend 19 unit + 12 API integration (real Postgres), frontend 19 Vitest, E2E flow script 19/19 checks — see "Run the tests" |
+| CI (GitHub Actions) | ⚠️ workflow added Step 5, **unverified until first push runs it** |
+| Browser/UI end-to-end | ❌ **not verified** — no browser in the build VM; API-level E2E only |
+| `docker compose up` | ❌ **never run** — no Docker in the build VM; compose/Dockerfiles are written but unproven |
+| Live deploy (Pages + Render + Neon) | ❌ blocked on Daksh's accounts — see DEPLOY.md |
+| Dependency audits | ⚠️ `npm audit` blocked by the build VM's registry policy; `cargo audit` not installed there. CI runs `npm audit` report-only |
 
-- **Voting**: `POST /attacks/{id}/vote` — Funny/Useful separate, one each
-  per user per attack, idempotent toggle, own-attack vote 403, HP derived
-  (crossing 3 Useful drops HP by 5, verified end-to-end).
-- **Comeback arc**: `POST /startups/{id}/updates`, owner only.
-- **Moderation**: `POST /reports` (target existence/visibility validated,
-  duplicate open report 409, self-report 403), admin endpoints — reports
-  queue + resolve, hide/**unhide** startup & attack, Boss of the Day
-  (single-Boss transaction; hiding the Boss clears it), give-to-get
-  waiver, `GET /admin/startups`, and an `admin_audit_log` table +
-  `GET /admin/audit-log`. Hidden content is excluded from feed, detail
-  (404), counts, HP and profiles for non-admins.
-- **Profile API**: `GET /users/{handle}` (user, visible startups/attacks,
-  stats) — added to the contract in Step 4, flagged there.
-- **Frontend wired to the real API** (`frontend/src/api.ts`): feed tabs +
-  load-more pagination, Boss panel, startup detail, optimistic voting
-  with rollback, attack composer, submit with give-to-get state from
-  `/auth/me`, comeback composer, report picker, real profile, share card
-  from real data, admin screen (`#/admin`, admin-only, honest 403 state),
-  loading / "waking the arena" / error-with-retry / empty states.
-  **Mock data and the mock user switcher are deleted — no mock mode.**
-  Login buttons go to real OAuth; `?auth_error=1` is surfaced on the
-  login page. CSRF token comes from `/auth/me` JSON into memory (cross-
-  site JS cannot read the backend cookie).
-- **Deploy prep (not deployed)**: `render.yaml` (Render free Docker
-  service, health check, env list), Cloudflare Pages config
-  (`frontend/wrangler.toml`, `frontend/public/_headers`), and
-  **[`docs/DEPLOY.md`](docs/DEPLOY.md)** — click-by-click for Neon →
-  Render → Pages → OAuth apps → first admin → smoke checklist.
-  **Live deploy is blocked on Daksh's accounts/credentials** (Neon,
-  Render, Cloudflare, Google/GitHub OAuth apps) — see DEPLOY.md.
-  Free-tier limits must be re-confirmed at deploy time.
-
-**Verified in Step 4**: `cargo build/test/clippy/fmt` clean (6 unit
-tests); backend run against real local **PostgreSQL 16** with SAMPLE seed
-plus admin/voter fixtures — **55/55 curl checks passed** (vote
-toggle/idempotent/own-vote/CSRF, HP 95→90 at 3rd Useful and back,
-owner-only updates, report create/duplicate/self/ghost, admin
-hide/unhide/boss/waive/resolve + non-admin 403 + unauth 401, hidden
-excluded + HP recompute, profile, give-to-get + waiver submit, CORS,
-logout). Frontend `npm run build` clean; preview serves HTTP 200 with
-the API base baked in and zero sample-data strings in the bundle.
-**Not verified**: visual/browser rendering and true end-to-end UI flows
-(no browser in the build VM — Step 5), `docker compose up` (still no
-Docker in VM), real OAuth login and live deploy (need Daksh's accounts).
+Step 5 security pass: secret-pattern grep clean (only labelled dummy
+test/CI/dev credentials), no `dangerouslySetInnerHTML`/`innerHTML`
+anywhere, all SQL parameterized (string-format SQL only concatenates
+constant SELECT fragments), CSP added to Pages `_headers` + nginx
+(connect-src must be tightened to the real backend origin at deploy —
+see DEPLOY.md), security headers + strict single-origin CORS verified
+live, session cookie HttpOnly + SameSite + Secure-on-https, CSRF on
+every mutation, per-user rate limits, no server-side fetching of user
+URLs (screenshot/avatar render client-side only — SSRF surface is the
+fixed OAuth provider endpoints), error envelope leaks no internals.
+Full detail: [`docs/STEP5_REVIEW.md`](docs/STEP5_REVIEW.md).
 
 Roadmap (one step at a time, Research Supervisor review gates each step):
 
 1. **Frontend A** — design system, Arena feed, Startup page, mock data, API contract. ✅
 2. **Frontend B** — Submit flow, login screens, profile, share card, mobile view. ✅
 3. **Backend A** — Rust + Axum + SQLx + PostgreSQL, migrations, auth, startup/attack APIs, Docker. ✅
-4. **Backend B** — voting, HP, give-to-get, moderation, connect frontend, deploy prep. ← *you are here* (live deploy pending Daksh's accounts)
-5. Testing — unit, API, end-to-end, security checks, bug fixes.
+4. **Backend B** — voting, HP, give-to-get, moderation, connect frontend, deploy prep. ✅ (live deploy pending Daksh's accounts)
+5. **Testing** — unit, API integration, E2E flow, security checks, bug fixes, CI. ✅ ← *you are here*
 
 Supervisor reviews live in `docs/STEP*_REVIEW.md`; unapproved ideas in `BACKLOG.md`.
 
-## Run it (Step 4)
+## Run it
 
 ### Full stack with Docker (recommended)
 
@@ -116,6 +102,33 @@ For local data, run the SAMPLE seed (dev only, never production):
 `psql "$DATABASE_URL" -f backend/seed/dev_seed.sql` or the compose seed
 profile. Seeded users have no login — real login needs OAuth apps (below);
 admin is granted by SQL after first login.
+
+### Run the tests (Step 5)
+
+```bash
+# Backend unit tests (no DB needed). API integration tests need a
+# DISPOSABLE Postgres database — they truncate all tables:
+createdb roastarena_test
+cd backend
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/roastarena_test cargo test
+#   19 unit + 12 API integration tests. Without TEST_DATABASE_URL the
+#   integration tests print SKIP and pass (CI always sets it).
+
+# Frontend unit tests (Vitest):
+cd frontend && npm test          # 19 tests
+
+# End-to-end founder/roaster flow against a RUNNING backend + its DB
+# (disposable DB — truncates; needs psql on PATH; sessions are DB
+# fixtures because real OAuth needs provider credentials):
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/roastarena_test \
+SESSION_SECRET=<same secret the backend runs with> \
+API_BASE=http://localhost:8080 \
+python3 scripts/e2e_flow.py      # 19 checks
+```
+
+CI (`.github/workflows/ci.yml`, unverified until first push): frontend
+test+build, backend fmt/clippy/build/test with a Postgres 16 service,
+then the E2E script against the built binary.
 
 ### Deploy (free tiers, prep done)
 
@@ -163,6 +176,8 @@ roastarena/
 ├── .env.example               # variable names only, no secrets
 ├── docker-compose.yml         # frontend + backend + Postgres (+ seed profile)
 ├── render.yaml                # Render blueprint for the backend (free tier)
+├── .github/workflows/ci.yml   # CI: frontend + backend tests, Postgres service, E2E (Step 5)
+├── scripts/e2e_flow.py        # API-level E2E founder/roaster flow (Step 5)
 ├── docs/
 │   ├── PRD.md                 # Daksh's PRD v1 (22 Dec 2026)
 │   ├── API_CONTRACT.md        # full API contract (written in Step 1)
@@ -170,6 +185,7 @@ roastarena/
 │   ├── STEP2_REVIEW.md        # Research Supervisor review of Step 2
 │   ├── STEP3_REVIEW.md        # Research Supervisor review of Step 3
 │   ├── STEP4_REVIEW.md        # Research Supervisor review of Step 4
+│   ├── STEP5_REVIEW.md        # Research Supervisor final review (Step 5)
 │   └── DEPLOY.md              # free-tier deploy click-by-click (not yet deployed)
 ├── backend/                   # Rust + Axum + SQLx
 │   ├── Cargo.toml
@@ -177,8 +193,10 @@ roastarena/
 │   ├── .env.example
 │   ├── migrations/            # SQLx migrations (run at boot; incl. admin audit log)
 │   ├── seed/dev_seed.sql      # SAMPLE dev data, manual/profile only
+│   ├── tests/api.rs           # API integration tests vs real Postgres (Step 5)
 │   └── src/
-│       ├── main.rs            # router, CORS, security headers
+│       ├── lib.rs             # router construction (shared by binary + tests)
+│       ├── main.rs            # binary entry: config, pool, migrations, serve
 │       ├── config.rs          # env config, fail-fast
 │       ├── auth.rs            # OAuth, sessions, CSRF (token via /auth/me)
 │       ├── routes.rs          # feed/startups/attacks/votes/reports/admin, rate limits

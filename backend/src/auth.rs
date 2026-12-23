@@ -498,3 +498,101 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
     }
     Ok(resp)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    fn test_state(secret: &str) -> AppState {
+        AppState {
+            pool: sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://unused:unused@localhost/unused")
+                .unwrap(),
+            config: Arc::new(Config {
+                database_url: "postgres://unused".into(),
+                session_secret: secret.into(),
+                frontend_origin: "http://localhost:5173".into(),
+                oauth_redirect_base: "http://localhost:8080".into(),
+                port: 8080,
+                cookie_secure: false,
+                cookie_samesite: "lax".into(),
+                google: None,
+                github: None,
+            }),
+            http: reqwest::Client::new(),
+            rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[tokio::test]
+    async fn csrf_derivation_is_deterministic_and_session_bound() {
+        let state = test_state("test-secret-at-least-32-chars-long!!");
+        let a = csrf_token_for(&state, "hash-a");
+        assert_eq!(a, csrf_token_for(&state, "hash-a"));
+        assert_ne!(a, csrf_token_for(&state, "hash-b"));
+        // Different server secret -> different token (DB leak alone insufficient).
+        let other = test_state("other-secret-at-least-32-chars-long!");
+        assert_ne!(a, csrf_token_for(&other, "hash-a"));
+        // CSRF token is not the session token hash itself.
+        assert_ne!(a, "hash-a");
+    }
+
+    #[test]
+    fn hash_token_depends_on_secret() {
+        assert_ne!(hash_token("s1", "tok"), hash_token("s2", "tok"));
+        assert_eq!(hash_token("s1", "tok"), hash_token("s1", "tok"));
+        assert_eq!(hash_token("s1", "tok").len(), 64); // hex sha256
+    }
+
+    #[test]
+    fn cookie_parsing() {
+        let mut h = HeaderMap::new();
+        h.insert(
+            header::COOKIE,
+            HeaderValue::from_static("a=1; roast_session=abc123; roast_csrf=xyz"),
+        );
+        assert_eq!(cookie_value(&h, SESSION_COOKIE).as_deref(), Some("abc123"));
+        assert_eq!(cookie_value(&h, CSRF_COOKIE).as_deref(), Some("xyz"));
+        assert_eq!(cookie_value(&h, "missing"), None);
+        assert_eq!(cookie_value(&HeaderMap::new(), SESSION_COOKIE), None);
+    }
+
+    #[test]
+    fn constant_time_eq_basics() {
+        assert!(constant_time_eq("abc", "abc"));
+        assert!(!constant_time_eq("abc", "abd"));
+        assert!(!constant_time_eq("abc", "abcd"));
+        assert!(constant_time_eq("", ""));
+    }
+
+    #[tokio::test]
+    async fn check_csrf_missing_and_wrong() {
+        let state = test_state("test-secret-at-least-32-chars-long!!");
+        let session = SessionUser {
+            user: User {
+                id: Uuid::nil(),
+                handle: "tester".into(),
+                display_name: "Tester".into(),
+                avatar_url: None,
+                role: "user".into(),
+                attack_count: 0,
+                give_to_get_waived: false,
+                created_at: chrono::Utc::now(),
+            },
+            token_hash: "hash-a".into(),
+        };
+        assert!(check_csrf(&state, &session, &HeaderMap::new()).is_err());
+        let mut wrong = HeaderMap::new();
+        wrong.insert("x-csrf-token", HeaderValue::from_static("nope"));
+        assert!(check_csrf(&state, &session, &wrong).is_err());
+        let mut right = HeaderMap::new();
+        right.insert(
+            "x-csrf-token",
+            HeaderValue::from_str(&csrf_token_for(&state, "hash-a")).unwrap(),
+        );
+        assert!(check_csrf(&state, &session, &right).is_ok());
+    }
+}

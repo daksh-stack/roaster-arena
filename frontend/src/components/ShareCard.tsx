@@ -15,13 +15,13 @@ function shareUrl(startupId: string): string {
   return `${base}#/startup/${startupId}`;
 }
 
-function shareText(attack: Attack, startup: Startup): string {
+export function shareText(attack: Attack, startup: Startup, url: string = shareUrl(startup.id)): string {
   return [
     `⚔️ ${startup.name} got roasted on RoastArena (${startup.hp} HP left)`,
     `🔥 The burn: ${attack.burn}`,
     `🎯 The real problem: ${attack.real_problem}`,
     `⚡ The power-up: ${attack.power_up}`,
-    `— @${attack.sensei_handle} · ${shareUrl(startup.id)}`,
+    `— @${attack.sensei_handle} · ${url}`,
   ].join('\n');
 }
 
@@ -55,7 +55,7 @@ function wrap(text: string, maxChars: number, maxLines: number): string[] {
 }
 
 /** Standalone SVG version of the card — what the download button saves. */
-export function shareCardSvg(attack: Attack, startup: Startup): string {
+export function shareCardSvg(attack: Attack, startup: Startup, url: string = shareUrl(startup.id)): string {
   const sections: { title: string; body: string; fill: string }[] = [
     { title: 'THE BURN', body: attack.burn, fill: '#ffe3ef' },
     { title: 'THE REAL PROBLEM', body: attack.real_problem, fill: '#e3fbff' },
@@ -88,7 +88,7 @@ export function shareCardSvg(attack: Attack, startup: Startup): string {
     `<text x="40" y="98" font-family="Arial, sans-serif" font-size="19" font-weight="bold" fill="#ffffff">${startup.hp} HP left · attack by @${escapeXml(attack.sensei_handle)} </text>`,
     blocks,
     `<text x="40" y="${y + 34}" font-family="Arial Black, Arial, sans-serif" font-size="26" fill="#14102e">RoastArena</text>`,
-    `<text x="40" y="${y + 60}" font-family="Arial, sans-serif" font-size="16" fill="#4a4470">${escapeXml(shareUrl(startup.id))}</text>`,
+    `<text x="40" y="${y + 60}" font-family="Arial, sans-serif" font-size="16" fill="#4a4470">${escapeXml(url)}</text>`,
     `</svg>`,
   ].join('');
 }

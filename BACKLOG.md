@@ -106,3 +106,25 @@ All benefits above are guesses; no research claims are made.
    return rate within 48h of first attack, before/after.
 
 All benefits above are guesses; no research claims are made.
+
+## From Step 5 final review (23 Dec 2026) — launch ideas, unapproved
+
+1. **Starving-startup admin queue** — admin view of startups by age with
+   <3 attacks, oldest first, so Daksh can personally recruit senseis
+   before the PRD's 24h/3-attacks goal is missed. Benefit (guess): the
+   launch goal becomes operable instead of aspirational. Effort: S
+   (query + admin list; needs-attacks tab logic already exists).
+   Test: % of startups reaching 3 attacks within 24h, before/after.
+2. **PNG share card + per-startup OG tags** — rasterize the manga card
+   (currently SVG download) and serve Open Graph meta so shared links
+   unfurl with the roast. Benefit (guess): shares actually render in
+   WhatsApp/X/Discord previews, where Gen Z sharing happens. Effort: M
+   (canvas rasterization client-side is S; OG needs a tiny prerender/
+   edge function on Pages). Test: share-link clickthrough rate.
+3. **Founding sensei invite wave** — invite-code onboarding for the
+   first ~20 senseis with give-to-get waived and a "founding sensei"
+   profile badge. Benefit (guess): solves cold-start supply (attacks)
+   before demand (founders) arrives. Effort: M (codes table + badge).
+   Test: attacks per startup in week 1 vs an open-launch baseline guess.
+
+All benefits above are guesses; no research claims are made.

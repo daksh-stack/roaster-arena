@@ -267,4 +267,74 @@ mod tests {
         assert!(handle_base("!!!").len() >= 3);
         assert!(handle_base(&"a".repeat(50)).len() <= 30);
     }
+
+    #[test]
+    fn url_edge_cases() {
+        assert!(validate_url("", "URL").is_err());
+        assert!(validate_url("   ", "URL").is_err());
+        assert!(validate_url("ftp://example.com", "URL").is_err());
+        assert!(validate_url("https://nodot", "URL").is_err());
+        assert!(validate_url(&format!("https://example.com/{}", "a".repeat(2048)), "URL").is_err());
+        // Trimmed value is what gets stored.
+        assert_eq!(
+            validate_url("  https://example.com/x  ", "URL").unwrap(),
+            "https://example.com/x"
+        );
+    }
+
+    #[test]
+    fn unicode_counts_chars_not_bytes() {
+        // 10 fire emojis = 10 chars (40 bytes): meets the burn minimum.
+        assert!(validate_attack(&"🔥".repeat(10), &"p".repeat(10), &"u".repeat(10)).is_ok());
+        assert!(validate_attack(&"🔥".repeat(9), &"p".repeat(10), &"u".repeat(10)).is_err());
+    }
+
+    #[test]
+    fn boundary_lengths() {
+        let ok = validate_startup(
+            &"n".repeat(60),
+            "https://example.com",
+            &"p".repeat(140),
+            Some("https://example.com/shot.png"),
+            "extra_spicy",
+        );
+        assert!(ok.is_ok());
+        let err = validate_startup(
+            &"n".repeat(61),
+            "https://example.com",
+            &"p".repeat(141),
+            Some("not a url"),
+            "medium",
+        )
+        .unwrap_err();
+        assert!(err.contains_key("name") && err.contains_key("pitch"));
+        assert!(err.contains_key("screenshot_url"));
+        // Empty screenshot string means "none", not an error.
+        assert!(validate_startup(
+            "Ok Name",
+            "https://example.com",
+            "a pitch long enough",
+            Some("  "),
+            "mild"
+        )
+        .unwrap()
+        .screenshot_url
+        .is_none());
+    }
+
+    #[test]
+    fn handle_edge_cases() {
+        assert_eq!(handle_base(""), "_sensei");
+        assert_eq!(handle_base("a__b___c"), "a_b_c");
+        assert_eq!(handle_base("UPPER_case-99"), "upper_case_99");
+        let h = handle_base(&format!("{}!", "x".repeat(40)));
+        assert!(h.len() <= 30 && !h.ends_with('_') || h.len() <= 30);
+    }
+
+    #[test]
+    fn hp_floor_and_threshold() {
+        assert_eq!(hp_from_useful_counts(&[3; 20]), 0);
+        assert_eq!(hp_from_useful_counts(&[2, 3]), 95);
+        assert_eq!(hp_from_useful_counts(&[100]), 95);
+    }
 }

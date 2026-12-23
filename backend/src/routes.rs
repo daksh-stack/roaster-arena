@@ -55,7 +55,7 @@ pub fn rate_limit(state: &AppState, user_id: Uuid, action: &'static str) -> ApiR
 
 // ---------- cursor pagination ----------
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Cursor {
     created_at: DateTime<Utc>,
     id: Uuid,
@@ -678,8 +678,15 @@ pub async fn get_profile(
     .bind(user.id)
     .fetch_all(&state.pool)
     .await?;
-    let (funny_received, useful_received): (i64, i64) = sqlx::query_as(
+    // Step 5: attacks_given uses the same visibility rule as the attacks
+    // list + vote totals (non-hidden attack on a non-hidden startup), so
+    // the numbers cannot disagree after moderation. (user.attack_count,
+    // used for give-to-get, still counts attacks on later-hidden startups
+    // — a sensei does not lose submit credit for someone else's takedown.)
+    let (attacks_given, funny_received, useful_received): (i64, i64, i64) = sqlx::query_as(
         "SELECT
+           (SELECT COUNT(*) FROM attacks a JOIN startups s ON s.id = a.startup_id
+             WHERE a.sensei_id = $1 AND NOT a.hidden AND NOT s.hidden),
            (SELECT COUNT(*) FROM votes v JOIN attacks a ON a.id = v.attack_id
              JOIN startups s ON s.id = a.startup_id
              WHERE a.sensei_id = $1 AND NOT a.hidden AND NOT s.hidden AND v.kind = 'funny'),
@@ -695,7 +702,7 @@ pub async fn get_profile(
         "startups": startups,
         "attacks": attacks,
         "stats": {
-            "attacks_given": user.attack_count,
+            "attacks_given": attacks_given,
             "startups_submitted": startups.len(),
             "funny_received": funny_received,
             "useful_received": useful_received,
@@ -716,8 +723,11 @@ async fn require_admin(
     Ok(session)
 }
 
-async fn audit(
-    state: &AppState,
+/// Audit insert inside the caller's transaction (Step 5): the admin action
+/// and its audit row commit or roll back together — never one without
+/// the other.
+async fn audit_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     admin_id: Uuid,
     action: &str,
     target_type: &str,
@@ -733,7 +743,7 @@ async fn audit(
     .bind(target_type)
     .bind(target_id)
     .bind(details)
-    .execute(&state.pool)
+    .execute(&mut **tx)
     .await?;
     Ok(())
 }
@@ -842,10 +852,11 @@ pub async fn admin_resolve_report(
             .into(),
         ));
     }
+    let mut tx = state.pool.begin().await?;
     let updated = sqlx::query("UPDATE reports SET status = $2 WHERE id = $1 AND status = 'open'")
         .bind(report_id)
         .bind(status)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
     if updated.rows_affected() == 0 {
         // Distinguish unknown report (404) from already-resolved (409).
@@ -862,8 +873,8 @@ pub async fn admin_resolve_report(
             None => ApiError::not_found("Report"),
         });
     }
-    audit(
-        &state,
+    audit_tx(
+        &mut tx,
         session.user.id,
         "resolve_report",
         "report",
@@ -871,6 +882,7 @@ pub async fn admin_resolve_report(
         json!({ "status": status }),
     )
     .await?;
+    tx.commit().await?;
     let report = sqlx::query_as::<_, Report>(&format!("{REPORT_SELECT} WHERE id = $1"))
         .bind(report_id)
         .fetch_one(&state.pool)
@@ -889,25 +901,26 @@ pub async fn admin_set_startup_hidden(
     let session = require_admin(&state, &headers).await?;
     check_csrf(&state, &session, &headers)?;
     let startup_id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("Startup"))?;
+    let mut tx = state.pool.begin().await?;
     let updated = if hidden {
         sqlx::query(
             "UPDATE startups SET hidden = TRUE, is_boss_of_day = FALSE, updated_at = now()
              WHERE id = $1",
         )
         .bind(startup_id)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?
     } else {
         sqlx::query("UPDATE startups SET hidden = FALSE, updated_at = now() WHERE id = $1")
             .bind(startup_id)
-            .execute(&state.pool)
+            .execute(&mut *tx)
             .await?
     };
     if updated.rows_affected() == 0 {
         return Err(ApiError::not_found("Startup"));
     }
-    audit(
-        &state,
+    audit_tx(
+        &mut tx,
         session.user.id,
         if hidden {
             "hide_startup"
@@ -919,6 +932,7 @@ pub async fn admin_set_startup_hidden(
         json!({}),
     )
     .await?;
+    tx.commit().await?;
     let startup =
         sqlx::query_as::<_, Startup>(&format!("{} WHERE s.id = $1", startup_select_admin()))
             .bind(startup_id)
@@ -938,16 +952,17 @@ pub async fn admin_set_attack_hidden(
     let session = require_admin(&state, &headers).await?;
     check_csrf(&state, &session, &headers)?;
     let attack_id = Uuid::parse_str(&id).map_err(|_| ApiError::not_found("Attack"))?;
+    let mut tx = state.pool.begin().await?;
     let updated = sqlx::query("UPDATE attacks SET hidden = $2 WHERE id = $1")
         .bind(attack_id)
         .bind(hidden)
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
     if updated.rows_affected() == 0 {
         return Err(ApiError::not_found("Attack"));
     }
-    audit(
-        &state,
+    audit_tx(
+        &mut tx,
         session.user.id,
         if hidden {
             "hide_attack"
@@ -959,6 +974,7 @@ pub async fn admin_set_attack_hidden(
         json!({}),
     )
     .await?;
+    tx.commit().await?;
     let attack = sqlx::query_as::<_, Attack>(
         "SELECT a.id, a.startup_id, a.sensei_id, u.handle AS sensei_handle,
                 a.burn, a.real_problem, a.power_up,
@@ -1023,9 +1039,8 @@ pub async fn admin_set_boss(
         .bind(startup_id)
         .execute(&mut *tx)
         .await?;
-    tx.commit().await?;
-    audit(
-        &state,
+    audit_tx(
+        &mut tx,
         session.user.id,
         "set_boss_of_day",
         "startup",
@@ -1033,6 +1048,7 @@ pub async fn admin_set_boss(
         json!({}),
     )
     .await?;
+    tx.commit().await?;
     let startup = fetch_startup(&state, startup_id)
         .await?
         .ok_or_else(ApiError::internal)?;
@@ -1060,17 +1076,18 @@ pub async fn admin_waive_give_to_get(
     let waived = body.waived.ok_or_else(|| {
         ApiError::validation([("waived".into(), "Waived (true/false) is required.".into())].into())
     })?;
+    let mut tx = state.pool.begin().await?;
     let updated =
         sqlx::query("UPDATE users SET give_to_get_waived = $2, updated_at = now() WHERE id = $1")
             .bind(user_id)
             .bind(waived)
-            .execute(&state.pool)
+            .execute(&mut *tx)
             .await?;
     if updated.rows_affected() == 0 {
         return Err(ApiError::not_found("User"));
     }
-    audit(
-        &state,
+    audit_tx(
+        &mut tx,
         session.user.id,
         "waive_give_to_get",
         "user",
@@ -1078,6 +1095,7 @@ pub async fn admin_waive_give_to_get(
         json!({ "waived": waived }),
     )
     .await?;
+    tx.commit().await?;
     let user = sqlx::query_as::<_, User>(&format!("{USER_SELECT} WHERE u.id = $1"))
         .bind(user_id)
         .fetch_one(&state.pool)
@@ -1184,4 +1202,69 @@ pub async fn admin_unhide_attack(
     headers: HeaderMap,
 ) -> ApiResult<Json<Attack>> {
     admin_set_attack_hidden(state, path, headers, false).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+
+    fn test_state() -> AppState {
+        AppState {
+            pool: sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://unused:unused@localhost/unused")
+                .unwrap(),
+            config: Arc::new(Config {
+                database_url: "postgres://unused".into(),
+                session_secret: "test-secret-at-least-32-chars-long!!".into(),
+                frontend_origin: "http://localhost:5173".into(),
+                oauth_redirect_base: "http://localhost:8080".into(),
+                port: 8080,
+                cookie_secure: false,
+                cookie_samesite: "lax".into(),
+                google: None,
+                github: None,
+            }),
+            http: reqwest::Client::new(),
+            rate_limits: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[test]
+    fn cursor_round_trip() {
+        let now = Utc::now();
+        let id = Uuid::new_v4();
+        let encoded = encode_page_cursor(now, id);
+        let (created, decoded_id) = page_cursor(&Some(encoded)).unwrap();
+        assert_eq!(decoded_id, Some(id));
+        // Millisecond precision survives the JSON round trip.
+        assert_eq!(created.unwrap().timestamp_millis(), now.timestamp_millis());
+        assert_eq!(page_cursor(&None).unwrap(), (None, None));
+    }
+
+    #[test]
+    fn cursor_garbage_is_validation_error_not_panic() {
+        assert!(decode_cursor("!!!not-base64!!!").is_err());
+        assert!(decode_cursor("aGVsbG8").is_err()); // base64 of "hello", not JSON cursor
+        let err = decode_cursor("!!!").unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn rate_limit_blocks_after_max_and_is_per_user() {
+        let state = test_state();
+        let user = Uuid::new_v4();
+        // startup limit: 3/day
+        for _ in 0..3 {
+            assert!(rate_limit(&state, user, "startup").is_ok());
+        }
+        let err = rate_limit(&state, user, "startup").unwrap_err();
+        assert_eq!(err.status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(err.retry_after_secs.unwrap() > 0);
+        // Another user and another action are unaffected.
+        assert!(rate_limit(&state, Uuid::new_v4(), "startup").is_ok());
+        assert!(rate_limit(&state, user, "attack").is_ok());
+    }
 }
